@@ -187,3 +187,151 @@ def test_hosted_sample_skips_without_token(monkeypatch):
     result = hosted_sample()
     assert result["status"] == "skipped"
     assert isinstance(result["posts"], list)
+
+
+def test_parse_real_douyin_actor_row():
+    douyin = parse_douyin_item(
+        {
+            "awemeId": "7672709256164634612",
+            "url": "https://www.douyin.com/video/7672709256164634612",
+            "mediaType": "video",
+            "desc": "百吃不厌的红烧肉 #红烧肉",
+            "title": None,
+            "diggCount": 6988,
+            "commentCount": 383,
+            "shareCount": 2547,
+            "collectCount": 9820,
+            "durationSec": 68.9,
+            "authorNickname": "阿伟的厨房",
+            "keyword": "红烧肉",
+            "createTime": "2026-08-11T09:50:35.000Z",
+        },
+        "红烧肉",
+    )
+    assert douyin["url"].endswith("7672709256164634612")
+    assert douyin["likes"] == 6988
+    assert douyin["saves"] == 9820
+
+
+def test_empty_and_failed_runs_do_not_block_hourly(monkeypatch):
+    from datetime import datetime, timedelta, timezone
+
+    from trendradar.adapters import apify as apify_mod
+
+    now = datetime.now(timezone.utc)
+    empty = {
+        "id": "1",
+        "status": "SUCCEEDED",
+        "startedAt": (now - timedelta(minutes=10)).isoformat(),
+        "defaultDatasetId": "d1",
+    }
+    failed = {
+        "id": "2",
+        "status": "FAILED",
+        "startedAt": (now - timedelta(minutes=8)).isoformat(),
+        "statusMessage": "Douyin refused",
+    }
+    monkeypatch.setattr(apify_mod, "_recent_runs", lambda *args, **kwargs: [empty, failed])
+    monkeypatch.setattr(apify_mod, "_dataset_count", lambda run, token: 0)
+    monkeypatch.setattr(
+        apify_mod,
+        "_api_json",
+        lambda *args, **kwargs: (_ for _ in ()).throw(AssertionError("started a new Apify run")),
+    )
+    budget = Budget(1.25)
+    job = {"actor": "logiover~douyin-scraper", "platform": "douyin", "payload": {"keywords": ["美食"]}, "estimate": 0.07}
+    started = apify_mod._start_job(job, "token", budget)
+    assert started["id"] == "1"
+    assert not budget.stopped
+
+
+def test_parse_skips_long_douyin_videos():
+    long_clip = parse_douyin_item(
+        {
+            "desc": "long live",
+            "url": "https://www.douyin.com/video/9",
+            "durationSec": 1689,
+            "diggCount": 1,
+        },
+        "long live",
+    )
+    assert long_clip is None
+    keep = parse_douyin_item(
+        {
+            "desc": "short",
+            "url": "https://www.douyin.com/video/8",
+            "durationSec": 180,
+            "diggCount": 1,
+        },
+        "short",
+    )
+    assert keep is not None
+    assert keep["duration"] == 180
+
+
+def test_start_job_refuses_when_weekly_budget_is_gone(monkeypatch):
+    from datetime import datetime, timedelta, timezone
+
+    from trendradar.adapters import apify as apify_mod
+
+    old = {
+        "id": "old",
+        "status": "SUCCEEDED",
+        "startedAt": (datetime.now(timezone.utc) - timedelta(hours=3)).isoformat(),
+        "usageTotalUsd": 2.8,
+        "defaultDatasetId": "ds",
+    }
+    monkeypatch.setattr(apify_mod, "_recent_runs", lambda *args, **kwargs: [old])
+    monkeypatch.setattr(apify_mod, "_run_input", lambda *args, **kwargs: {})
+    monkeypatch.setattr(
+        apify_mod,
+        "_api_json",
+        lambda *args, **kwargs: (_ for _ in ()).throw(AssertionError("started a new Apify run")),
+    )
+    budget = Budget(1.25)
+    job = {"actor": "logiover~douyin-scraper", "platform": "douyin", "payload": {"keywords": ["美食"]}, "estimate": 0.7}
+    assert apify_mod._start_job(job, "token", budget) is None
+    assert budget.stopped
+    assert "weekly budget" in budget.reason
+
+
+def test_coerce_run_input_reads_keyword_strings():
+    from trendradar.adapters import apify as apify_mod
+
+    parsed = apify_mod._coerce_run_input(
+        {"data": {"mode": "search", "keywords": "鸣潮二创已经卷到做电影了\n小奶酪甜品节爽吃测评"}}
+    )
+    assert parsed["keywords"] == ["鸣潮二创已经卷到做电影了", "小奶酪甜品节爽吃测评"]
+
+
+def test_build_jobs_sends_hot_list_keywords():
+    from trendradar.adapters.apify import build_jobs, pick_topics
+
+    topics = pick_topics(
+        [
+            {"topic": "鸣潮二创已经卷到做电影了", "rank": 1, "platform": "douyin"},
+            {"topic": "小奶酪甜品节爽吃测评", "rank": 2, "platform": "douyin"},
+        ],
+        10,
+        platform="douyin",
+    )
+    jobs = build_jobs(topics, 20, ["douyin"])
+    assert jobs[0]["payload"]["keywords"] == ["鸣潮二创已经卷到做电影了", "小奶酪甜品节爽吃测评"]
+    assert jobs[0]["payload"]["maxItemsPerKeyword"] == 20
+    assert jobs[0]["payload"]["maxItems"] == 40
+
+
+def test_find_job_run_reuses_productive_unmatched_run(monkeypatch):
+    from trendradar.adapters import apify as apify_mod
+
+    productive = {
+        "id": "ok",
+        "status": "SUCCEEDED",
+        "startedAt": "2026-12-25T07:00:00+00:00",
+        "defaultDatasetId": "ds",
+    }
+    monkeypatch.setattr(apify_mod, "_recent_runs", lambda *args, **kwargs: [productive])
+    monkeypatch.setattr(apify_mod, "_run_input", lambda *args, **kwargs: {"keywords": ["old"]})
+    monkeypatch.setattr(apify_mod, "_dataset_count", lambda run, token: 20)
+    job = {"actor": "logiover~douyin-scraper", "payload": {"keywords": ["new"]}}
+    assert apify_mod._find_job_run(job, "token")["id"] == "ok"
