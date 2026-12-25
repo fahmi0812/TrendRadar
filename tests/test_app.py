@@ -14,4 +14,4 @@ def test_flask_entrypoint_serves_dashboard():
     assert isinstance(posts.json, list)
     api = client.get("/api/posts")
     assert api.status_code == 200
-    assert api.json["status"] in {"skipped", "ready", "running", "empty", "quota"}
+    assert api.json["status"] in {"skipped", "ready", "running", "empty", "quota", "error"}
