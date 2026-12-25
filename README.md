@@ -60,7 +60,7 @@ python -m trendradar schedule --hour 6
 python -m trendradar serve --port 8000
 ```
 
-Open `http://127.0.0.1:8000`. The same files are written to `public/` so the dashboard can be published as a static site. After a collection run, `python -m trendradar export` refreshes `public/data/`.
+Open `http://127.0.0.1:8000`. The same files are written to `public/` so the dashboard can be published as a static site. After a collection run, `python -m trendradar export` refreshes `public/data/`. The published host loads the Flask app from `app.py`.
 
 The dashboard has Weekly, Monthly, and Yearly views, filters for platform, format, and country, a topic movement chart, an opportunity panel, and a top-versus-underperformer list.
 
