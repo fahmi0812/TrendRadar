@@ -185,6 +185,7 @@ def process_stage_a(row: dict, library: Path, tmp: Path) -> dict:
         "first_cut_s": None,
         "cuts_first_3s": None,
         "cuts_first_5s": None,
+        "cut_times_sec": [],
         "mean_vol_db": None,
         "max_vol_db": None,
         "ocr_first_3s_chars": 0,
@@ -276,6 +277,7 @@ def process_stage_a(row: dict, library: Path, tmp: Path) -> dict:
                 "first_cut_s": cuts[0] if cuts else None,
                 "cuts_first_3s": sum(1 for c in cuts if c <= 3.0),
                 "cuts_first_5s": sum(1 for c in cuts if c <= 5.0),
+                "cut_times_sec": cuts,
             }
         )
         wav_path = tmp / "wav" / f"{key}.wav"
@@ -429,7 +431,10 @@ def run_whisper(rows_and_a: list, tmp: Path, stage_b: Path) -> dict:
     return done
 
 
-def write_metrics(path: Path, rows: list[dict], stage_a: dict, stage_b: dict) -> None:
+def write_metrics(path: Path, rows: list[dict], stage_a: dict, stage_b: dict, stage_c: dict | None = None) -> None:
+    from trendradar.bedah.audio_vfx import flatten_metrics
+
+    stage_c = stage_c or {}
     with path.open("w", encoding="utf-8", newline="") as handle:
         writer = csv.DictWriter(handle, fieldnames=METRICS_COLUMNS)
         writer.writeheader()
@@ -437,6 +442,7 @@ def write_metrics(path: Path, rows: list[dict], stage_a: dict, stage_b: dict) ->
             key = _key(row)
             a = stage_a.get(key, {})
             b = stage_b.get(key, {})
+            c = flatten_metrics(stage_c[key]) if key in stage_c else {}
             feats = title_features(row.get("title") or "", row.get("upload_date") or "")
             merged = {
                 "platform": row.get("platform"),
@@ -460,6 +466,8 @@ def write_metrics(path: Path, rows: list[dict], stage_a: dict, stage_b: dict) ->
                     merged[col] = a[col]
                 elif col in b:
                     merged[col] = b[col]
+                elif col in c:
+                    merged[col] = c[col]
                 elif col in feats:
                     merged[col] = feats[col]
                 else:
@@ -467,7 +475,16 @@ def write_metrics(path: Path, rows: list[dict], stage_a: dict, stage_b: dict) ->
             writer.writerow({col: "" if merged.get(col) is None else merged.get(col) for col in METRICS_COLUMNS})
 
 
-def run_bedah(library: str | Path) -> dict:
+def run_bedah(
+    library: str | Path,
+    workers: int = 4,
+    force: bool = False,
+    skip_audio_vfx: bool = False,
+    skip_separation: bool = False,
+    skip_sfx: bool = False,
+    skip_vfx: bool = False,
+    skip_song: bool = False,
+) -> dict:
     root = Path(library)
     manifest = root / "manifest.csv"
     if not manifest.exists():
@@ -482,9 +499,10 @@ def run_bedah(library: str | Path) -> dict:
     stage_b_path = out / "stage_b.jsonl"
     done_a = load_jsonl(stage_a_path)
     todo = [row for row in rows if _key(row) not in done_a]
+    workers = max(1, int(workers or 1))
     if todo:
         print(f"[Stage A] {len(todo)} videos", flush=True)
-        with ThreadPoolExecutor(max_workers=4) as pool:
+        with ThreadPoolExecutor(max_workers=workers) as pool:
             futs = {pool.submit(process_stage_a, row, root, tmp): row for row in todo}
             for fut in as_completed(futs):
                 res = fut.result()
@@ -493,7 +511,25 @@ def run_bedah(library: str | Path) -> dict:
     else:
         print(f"[Stage A] all {len(rows)} already done", flush=True)
     done_b = run_whisper([(row, done_a.get(_key(row), {})) for row in rows], tmp, stage_b_path)
-    write_metrics(out / "metrics.csv", rows, done_a, done_b)
+    done_c = {}
+    if skip_audio_vfx:
+        print("[Stage C] skipped (--skip-audio-vfx)", flush=True)
+    else:
+        from trendradar.bedah.audio_vfx import run_audio_vfx
+
+        done_c = run_audio_vfx(
+            rows,
+            root,
+            out,
+            done_a,
+            workers=workers,
+            force=force,
+            skip_separation=skip_separation,
+            skip_sfx=skip_sfx,
+            skip_vfx=skip_vfx,
+            skip_song=skip_song,
+        )
+    write_metrics(out / "metrics.csv", rows, done_a, done_b, done_c)
     tags_path = out / "visual_tags.csv"
     if not tags_path.exists():
         snap = root / "visual_tags.csv"
