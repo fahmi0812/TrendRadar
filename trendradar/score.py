@@ -15,7 +15,7 @@ SOCIAL = ("tiktok", "instagram", "facebook", "threads", "x", "youtube")
 def raw_score(rank, metrics: dict) -> float:
     rank_part = 1.0 / max(int(rank or 50), 1)
     metric = 0.0
-    for key in ("views", "video_views", "tweets", "approx_traffic", "publish_count"):
+    for key in ("views", "video_views", "tweets", "approx_traffic", "publish_count", "likes", "engagement"):
         value = metrics.get(key)
         if isinstance(value, (int, float)) and value > 0:
             metric = float(value)
@@ -211,6 +211,7 @@ def rebalance_sample(conn: sqlite3.Connection, under_share: float = 0.30) -> Non
             SELECT id, is_top, norm_score
             FROM observations
             WHERE platform = ? AND country = ? AND substr(observed_on, 1, 7) = ?
+              AND source_name != 'apify'
             """,
             (group["platform"], group["country"], group["month"]),
         ).fetchall()

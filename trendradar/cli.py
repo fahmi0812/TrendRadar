@@ -3,13 +3,14 @@
 from __future__ import annotations
 
 import argparse
+import os
 import time
 from datetime import date, datetime, timedelta
 
 from trendradar.config import load_config
 from trendradar.db import connect
 from trendradar.export import export_dashboard
-from trendradar.pipeline import run_adapters
+from trendradar.pipeline import run_adapters, run_apify
 
 
 def main() -> None:
@@ -28,6 +29,7 @@ def main() -> None:
     serve.add_argument("--port", type=int, default=8000)
 
     sub.add_parser("export", help="Rewrite public/data from the current database")
+    sub.add_parser("apify", help="Collect a small public post sample via Apify")
 
     args = parser.parse_args()
     if args.command == "backfill":
@@ -50,6 +52,11 @@ def main() -> None:
         conn = connect()
         export_dashboard(conn)
         conn.close()
+    elif args.command == "apify":
+        os.environ["APIFY_ENABLED"] = "1"
+        os.environ["APIFY_FORCE"] = "1"
+        result = run_apify()
+        print(result["detail"])
 
 
 def _schedule(hour: int) -> None:

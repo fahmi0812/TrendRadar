@@ -1,28 +1,910 @@
-"""Optional Apify post samples. Off unless APIFY_TOKEN is set and APIFY_ENABLED=1."""
+"""Public post samples via Apify. Off unless APIFY_TOKEN is set and APIFY_ENABLED=1."""
 
 from __future__ import annotations
 
+import json
 import os
-from datetime import date
+import re
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+from datetime import date, datetime, timezone
+from statistics import median
 
-from trendradar.records import Record
+from trendradar.config import DB_PATH, PUBLIC_DIR
+from trendradar.http import USER_AGENT
+from trendradar.records import Record, normalize_topic, parse_count
 
 NAME = "apify"
 
-# One actor slot per platform. Fill in the actor id when you turn this on.
 ACTORS = {
-    "tiktok": "",
-    "instagram": "",
-    "facebook": "",
-    "threads": "",
+    "tiktok": "clockworks~tiktok-scraper",
+    "instagram": "apify~instagram-hashtag-scraper",
+    "facebook": "apify~facebook-hashtag-scraper",
+    "threads": "sourabhbgp~threads-scraper",
 }
+
+# Free-plan pay-per-event estimates used to cap a run before it starts.
+COST = {
+    "tiktok": {"start": 0.006, "item": 0.0037},
+    "instagram": {"start": 0.0, "item": 0.0026},
+    "facebook": {"start": 0.0, "item": 0.005},
+    "threads": {"start": 0.0, "item": 0.002},
+}
+
+HASHTAG = re.compile(r"^[A-Za-z][A-Za-z0-9_]{1,40}$")
+TOKEN_OK = re.compile(r"[A-Za-z][A-Za-z0-9_]{2,40}")
+
+
+class QuotaStop(RuntimeError):
+    """Apify credit or the local run budget is gone."""
+
+
+class Budget:
+    def __init__(self, max_usd: float):
+        self.max_usd = max_usd
+        self.spent = 0.0
+        self.stopped = False
+        self.reason = ""
+
+    def can(self, estimate: float) -> bool:
+        if self.stopped:
+            return False
+        return self.spent + estimate <= self.max_usd + 1e-9
+
+    def charge(self, amount: float) -> None:
+        self.spent += max(0.0, amount)
+
+    def stop(self, reason: str) -> None:
+        self.stopped = True
+        self.reason = reason
+        print(f"  apify stopping: {reason} (spent ~${self.spent:.3f})", flush=True)
+
+
+def _env(name: str, default: str = "") -> str:
+    return os.environ.get(name, default).strip()
+
+
+def _env_int(name: str, default: int) -> int:
+    try:
+        return int(_env(name, str(default)))
+    except ValueError:
+        return default
+
+
+def _env_float(name: str, default: float) -> float:
+    try:
+        return float(_env(name, str(default)))
+    except ValueError:
+        return default
+
+
+def _num(*values) -> float:
+    for value in values:
+        if isinstance(value, bool):
+            continue
+        if isinstance(value, (int, float)) and value >= 0:
+            return float(value)
+        parsed = parse_count(value)
+        if parsed and parsed >= 0:
+            return parsed
+    return 0.0
+
+
+def _nested(row: dict, *path):
+    current = row
+    for key in path:
+        if isinstance(current, dict):
+            current = current.get(key)
+        else:
+            return None
+    return current
+
+
+def hashtag_from_topic(topic: str) -> str | None:
+    text = (topic or "").strip().lstrip("#")
+    if " " in text:
+        return None
+    compact = re.sub(r"[^A-Za-z0-9_]", "", text)
+    if HASHTAG.fullmatch(compact):
+        return compact
+    return None
+
+
+def keyword_from_topic(topic: str) -> str | None:
+    text = re.sub(r"[#]+", " ", topic or "").strip()
+    text = re.sub(r"\s+", " ", text)
+    if 2 <= len(text) <= 60 and TOKEN_OK.search(text):
+        return text
+    return None
+
+
+def hook_from_caption(caption: str) -> str:
+    lines = [line.strip() for line in (caption or "").splitlines() if line.strip()]
+    for line in lines:
+        cleaned = re.sub(r"\s+", " ", line)
+        if cleaned.startswith("#") and " " not in cleaned:
+            continue
+        return cleaned[:140]
+    return (caption or "").strip()[:140]
+
+
+def _format_from_ig(row: dict) -> str:
+    kind = str(row.get("type") or row.get("productType") or "").lower()
+    if kind in {"sidecar", "carousel", "album"} or row.get("childPosts"):
+        return "carousel"
+    if kind in {"video", "clips", "reel", "reels"} or row.get("videoUrl") or row.get("videoDuration"):
+        return "video"
+    if kind in {"image", "photo", "graphimage"}:
+        return "photo"
+    return "photo"
+
+
+def parse_tiktok_item(row: dict, topic: str) -> dict | None:
+    if row.get("errorCode"):
+        return None
+    caption = row.get("text") or row.get("desc") or ""
+    author = _nested(row, "authorMeta", "name") or row.get("authorMeta.name") or ""
+    fans = _num(_nested(row, "authorMeta", "fans"), row.get("authorMeta.fans"))
+    videos = _num(_nested(row, "authorMeta", "video"), row.get("authorMeta.video"), 1) or 1
+    hearts = _num(_nested(row, "authorMeta", "heart"), row.get("authorMeta.heart"))
+    likes = _num(row.get("diggCount"), row.get("likes"))
+    comments = _num(row.get("commentCount"))
+    shares = _num(row.get("shareCount"))
+    views = _num(row.get("playCount"), _nested(row, "videoMeta", "playCount"))
+    duration = _num(_nested(row, "videoMeta", "duration"), row.get("videoMeta.duration"))
+    posted = row.get("createTimeISO") or ""
+    url = row.get("webVideoUrl") or row.get("submittedVideoUrl") or ""
+    if not url and not caption:
+        return None
+    baseline = hearts / videos if hearts else max(fans * 0.02, 1.0)
+    engagement = likes + comments * 2 + shares
+    fmt = "carousel" if row.get("isSlideshow") else "video"
+    return {
+        "platform": "tiktok",
+        "format": fmt,
+        "topic": topic,
+        "caption": caption,
+        "hook": hook_from_caption(caption),
+        "duration": duration or None,
+        "posted_at": posted,
+        "author": author,
+        "likes": likes,
+        "comments": comments,
+        "shares": shares,
+        "views": views,
+        "engagement": engagement,
+        "baseline": baseline,
+        "url": url,
+    }
+
+
+def parse_instagram_item(row: dict, topic: str) -> dict | None:
+    caption = row.get("caption") or ""
+    author = row.get("ownerUsername") or _nested(row, "owner", "username") or ""
+    likes = _num(row.get("likesCount"), row.get("fbLikeCount"))
+    if likes < 0:
+        likes = 0.0
+    comments = _num(row.get("commentsCount"))
+    shares = _num(row.get("sharesCount"), row.get("reshareCount"))
+    views = _num(row.get("videoPlayCount"), row.get("igPlayCount"), row.get("fbPlayCount"))
+    duration = _num(row.get("videoDuration"))
+    followers = _num(row.get("ownerFollowersCount"), _nested(row, "owner", "followersCount"))
+    url = row.get("url") or row.get("inputUrl") or ""
+    if not url and not caption:
+        return None
+    baseline = max(followers * 0.02, 1.0) if followers else None
+    return {
+        "platform": "instagram",
+        "format": _format_from_ig(row),
+        "topic": topic,
+        "caption": caption,
+        "hook": hook_from_caption(caption),
+        "duration": duration or None,
+        "posted_at": row.get("timestamp") or "",
+        "author": author,
+        "likes": likes,
+        "comments": comments,
+        "shares": shares,
+        "views": views,
+        "engagement": likes + comments * 2 + shares,
+        "baseline": baseline,
+        "url": url,
+    }
+
+
+def parse_facebook_item(row: dict, topic: str) -> dict | None:
+    caption = row.get("text") or row.get("postText") or ""
+    user = row.get("user") if isinstance(row.get("user"), dict) else {}
+    author = user.get("name") or row.get("authorName") or ""
+    likes = _num(row.get("likes"), row.get("likesCount"), _nested(row, "likes", "count"))
+    comments = _num(row.get("comments"), row.get("commentsCount"), _nested(row, "comments", "count"))
+    shares = _num(row.get("shares"), row.get("sharesCount"), _nested(row, "shares", "count"))
+    views = _num(row.get("viewsCount"), row.get("videoViewCount"))
+    url = row.get("url") or row.get("postUrl") or ""
+    attachments = row.get("attachments") or []
+    fmt = "text"
+    duration = None
+    if attachments:
+        blob = json.dumps(attachments).lower()
+        if "video" in blob:
+            fmt = "video"
+        elif "photo" in blob or "image" in blob:
+            fmt = "photo"
+    if not url and not caption:
+        return None
+    return {
+        "platform": "facebook",
+        "format": fmt,
+        "topic": topic,
+        "caption": caption,
+        "hook": hook_from_caption(caption),
+        "duration": duration,
+        "posted_at": row.get("date") or row.get("time") or "",
+        "author": author,
+        "likes": likes,
+        "comments": comments,
+        "shares": shares,
+        "views": views,
+        "engagement": likes + comments * 2 + shares,
+        "baseline": None,
+        "url": url,
+    }
+
+
+def parse_threads_item(row: dict, topic: str) -> dict | None:
+    if str(row.get("type") or "").lower() == "profile":
+        return None
+    caption = row.get("text") or row.get("caption") or row.get("body") or ""
+    author = (
+        row.get("username")
+        or _nested(row, "author", "username")
+        or row.get("user")
+        or ""
+    )
+    likes = _num(row.get("likes"), row.get("likeCount"), row.get("likesCount"))
+    comments = _num(row.get("replies"), row.get("replyCount"), row.get("repliesCount"))
+    shares = _num(row.get("reposts"), row.get("repostCount"), row.get("shares"))
+    views = _num(row.get("views"), row.get("viewCount"))
+    followers = _num(
+        row.get("followers"),
+        row.get("followerCount"),
+        _nested(row, "author", "followerCount"),
+        _nested(row, "author", "followers"),
+    )
+    url = row.get("url") or row.get("postUrl") or row.get("link") or ""
+    media = row.get("media") or row.get("images") or row.get("videoUrl")
+    fmt = "text"
+    duration = _num(row.get("duration"), row.get("videoDuration")) or None
+    if row.get("videoUrl") or (isinstance(media, dict) and media.get("video")):
+        fmt = "video"
+    elif isinstance(media, list) and len(media) > 1:
+        fmt = "carousel"
+    elif media:
+        fmt = "photo"
+    if not url and not caption:
+        return None
+    baseline = max(followers * 0.02, 1.0) if followers else None
+    return {
+        "platform": "threads",
+        "format": fmt,
+        "topic": topic,
+        "caption": caption,
+        "hook": hook_from_caption(caption),
+        "duration": duration,
+        "posted_at": row.get("timestamp") or row.get("taken_at") or row.get("date") or "",
+        "author": str(author).lstrip("@"),
+        "likes": likes,
+        "comments": comments,
+        "shares": shares,
+        "views": views,
+        "engagement": likes + comments * 2 + shares,
+        "baseline": baseline,
+        "url": url,
+    }
+
+
+def label_samples(items: list[dict], under_share: float = 0.30) -> list[dict]:
+    """Mark ~70% leaders and ~30% posts below the account baseline."""
+    groups: dict[tuple[str, str], list[dict]] = {}
+    for item in items:
+        key = (item["platform"], normalize_topic(item["topic"]))
+        groups.setdefault(key, []).append(item)
+    labeled = []
+    for group in groups.values():
+        engagements = [item["engagement"] for item in group if item["engagement"] > 0]
+        topic_median = median(engagements) if engagements else 1.0
+        for item in group:
+            baseline = item["baseline"] if item["baseline"] and item["baseline"] > 0 else topic_median
+            item["baseline"] = round(baseline, 2)
+            item["vs_baseline"] = round(item["engagement"] / baseline, 3) if baseline else 0.0
+            item["is_top"] = item["vs_baseline"] >= 1.0
+        unders = [item for item in group if not item["is_top"]]
+        tops = [item for item in group if item["is_top"]]
+        wanted_under = max(1, round(len(group) * under_share)) if len(group) >= 3 else min(1, len(unders) or 0)
+        wanted_under = min(wanted_under, max(0, len(group) - 1)) if len(group) > 1 else 0
+        ranked = sorted(group, key=lambda item: (item["vs_baseline"], item["engagement"]))
+        if len(unders) < wanted_under:
+            for item in ranked[:wanted_under]:
+                item["is_top"] = False
+            for item in ranked[wanted_under:]:
+                item["is_top"] = True
+        elif len(unders) > wanted_under and tops:
+            keep_under = sorted(unders, key=lambda item: item["vs_baseline"])[:wanted_under]
+            keep_ids = {id(item) for item in keep_under}
+            for item in unders:
+                if id(item) not in keep_ids:
+                    item["is_top"] = True
+        labeled.extend(group)
+    return labeled
+
+
+def estimate_cost(platform: str, items: int) -> float:
+    prices = COST[platform]
+    return prices["start"] + prices["item"] * max(items, 1)
+
+
+def _api_json(url: str, token: str, *, body=None, timeout: int = 60):
+    headers = {
+        "User-Agent": USER_AGENT,
+        "Accept": "application/json",
+        "Authorization": f"Bearer {token}",
+    }
+    data = None
+    method = "GET"
+    if body is not None:
+        headers["Content-Type"] = "application/json"
+        data = json.dumps(body).encode("utf-8")
+        method = "POST"
+    request = urllib.request.Request(url, data=data, headers=headers, method=method)
+    try:
+        with urllib.request.urlopen(request, timeout=timeout) as response:
+            raw = response.read()
+    except urllib.error.HTTPError as exc:
+        detail = exc.read().decode("utf-8", "replace")[:400]
+        if exc.code in {402, 403} and any(
+            word in detail.lower() for word in ("credit", "quota", "usage", "payment", "limit", "billing")
+        ):
+            raise QuotaStop(f"Apify HTTP {exc.code}: {detail}") from exc
+        if exc.code == 402:
+            raise QuotaStop(f"Apify HTTP 402: {detail}") from exc
+        raise RuntimeError(f"Apify HTTP {exc.code}: {detail}") from exc
+    if not raw:
+        return {}
+    return json.loads(raw.decode("utf-8"))
+
+
+def remaining_credits(token: str) -> float | None:
+    try:
+        payload = _api_json("https://api.apify.com/v2/users/me/limits", token, timeout=20)
+    except Exception as exc:
+        print(f"  apify limits lookup skipped: {exc}", flush=True)
+        return None
+    data = payload.get("data") or payload
+    monthly = data.get("monthlyUsageUsd") or data.get("current") or {}
+    limit = _num(
+        data.get("monthlyUsageCreditsUsd"),
+        _nested(data, "limits", "monthlyUsageUsd"),
+        5,
+    )
+    used = _num(
+        monthly.get("afterTaxes") if isinstance(monthly, dict) else monthly,
+        data.get("currentMonthlyUsageUsd"),
+        0,
+    )
+    if limit:
+        return max(0.0, float(limit) - float(used))
+    return None
+
+
+def run_actor(actor_id: str, token: str, payload: dict, budget: Budget, estimate: float, timeout: int = 180) -> list:
+    if budget.stopped:
+        return []
+    if not budget.can(estimate):
+        budget.stop("run budget reached")
+        return []
+    charge = min(max(estimate * 1.25, 0.02), max(budget.max_usd - budget.spent, 0.01))
+    query = urllib.parse.urlencode({"timeout": timeout, "maxTotalChargeUsd": f"{charge:.4f}"})
+    url = f"https://api.apify.com/v2/acts/{actor_id}/runs?{query}"
+    try:
+        started = _api_json(url, token, body=payload, timeout=30)
+    except QuotaStop:
+        budget.stop("Apify quota")
+        return []
+    data = started.get("data") or started
+    run_id = data.get("id")
+    if not run_id:
+        raise RuntimeError(f"Apify run did not start for {actor_id}")
+    deadline = time.time() + timeout
+    status = data.get("status") or "RUNNING"
+    while status in {"READY", "RUNNING", "ABORTING"} and time.time() < deadline:
+        time.sleep(4)
+        info = _api_json(f"https://api.apify.com/v2/actor-runs/{run_id}", token, timeout=20)
+        data = info.get("data") or info
+        status = data.get("status") or status
+    usage = _num(_nested(data, "usageTotalUsd"), _nested(data, "stats", "costUsd"))
+    if usage:
+        budget.charge(usage)
+    else:
+        budget.charge(min(estimate, charge))
+    if status in {"FAILED", "ABORTED", "TIMED-OUT"}:
+        message = str(data.get("statusMessage") or status)
+        lower = message.lower()
+        if any(word in lower for word in ("credit", "quota", "payment", "limit", "billing")):
+            budget.stop(message)
+            return []
+        print(f"  apify {actor_id} {status}: {message}", flush=True)
+        return []
+    dataset_id = _nested(data, "defaultDatasetId")
+    if not dataset_id:
+        return []
+    items = _api_json(
+        f"https://api.apify.com/v2/datasets/{dataset_id}/items?clean=1&limit=100",
+        token,
+        timeout=30,
+    )
+    return items if isinstance(items, list) else []
+
+
+def pick_topics(rows: list[dict], limit: int) -> list[dict]:
+    scored: dict[str, dict] = {}
+    for row in rows:
+        topic = (row.get("topic") or "").strip()
+        key = normalize_topic(topic)
+        if not key or not keyword_from_topic(topic):
+            continue
+        current = scored.get(key) or {
+            "topic": topic,
+            "hashtag": hashtag_from_topic(topic),
+            "keyword": keyword_from_topic(topic),
+            "score": 0.0,
+        }
+        rank = row.get("rank") or 50
+        current["score"] += 1.0 / max(int(rank), 1)
+        if topic.startswith("#"):
+            current["topic"] = topic
+        scored[key] = current
+    ranked = sorted(scored.values(), key=lambda item: (-1 if item["hashtag"] else 0, -item["score"], item["topic"]))
+    picked = []
+    seen = set()
+    for item in ranked:
+        tag = (item["hashtag"] or item["keyword"] or "").lower()
+        if tag in seen:
+            continue
+        seen.add(tag)
+        picked.append(item)
+        if len(picked) >= limit:
+            break
+    return picked
+
+
+def _load_topic_rows() -> list[dict]:
+    rows = []
+    if DB_PATH.exists():
+        try:
+            from trendradar.db import connect
+
+            conn = connect()
+            rows = [
+                dict(row)
+                for row in conn.execute(
+                    """
+                    SELECT topic, rank, platform
+                    FROM observations
+                    WHERE observed_on >= date('now', '-21 day')
+                      AND source_name != 'apify'
+                    ORDER BY observed_on DESC, rank ASC
+                    LIMIT 4000
+                    """
+                )
+            ]
+            conn.close()
+        except Exception as exc:
+            print(f"  apify topic query skipped: {exc}", flush=True)
+    if len(rows) >= 20:
+        return rows
+    path = PUBLIC_DIR / "data" / "periods.json"
+    if path.exists():
+        try:
+            for item in json.loads(path.read_text(encoding="utf-8")):
+                rows.append(
+                    {
+                        "topic": item.get("topic") or "",
+                        "rank": 20 - min(int(item.get("score") or 0), 19),
+                        "platform": item.get("platform") or "",
+                    }
+                )
+        except Exception as exc:
+            print(f"  apify periods fallback skipped: {exc}", flush=True)
+    return rows
+
+
+def _topic_due() -> bool:
+    if _env("APIFY_FORCE") == "1":
+        return True
+    interval = _env_int("APIFY_INTERVAL_DAYS", 7)
+    from trendradar.db import connect
+
+    conn = connect()
+    row = conn.execute(
+        "SELECT MAX(observed_on) FROM observations WHERE source_name = 'apify'"
+    ).fetchone()
+    conn.close()
+    last = row[0] if row else None
+    if not last:
+        return True
+    last_day = date.fromisoformat(str(last)[:10])
+    return (date.today() - last_day).days >= interval
+
+
+def _row_hint(row: dict) -> str:
+    parts = []
+    for key in ("inputUrl", "searchQuery", "hashtag", "hashtags", "searchHashtag", "text", "caption", "url"):
+        value = row.get(key)
+        if isinstance(value, list):
+            for item in value[:8]:
+                if isinstance(item, dict):
+                    parts.append(str(item.get("name") or item.get("title") or item))
+                else:
+                    parts.append(str(item))
+        elif value:
+            parts.append(str(value))
+    return " ".join(parts)
+
+
+def _match_topic(raw: str, topics: list[dict]) -> str:
+    blob = normalize_topic(raw or "")
+    for item in topics:
+        tag = normalize_topic(item.get("hashtag") or item["topic"])
+        key = normalize_topic(item["keyword"] or item["topic"])
+        if tag and (tag == blob or tag in blob):
+            return item["topic"]
+        if key and (key == blob or key in blob):
+            return item["topic"]
+    return topics[0]["topic"] if topics else raw
+
+
+def _to_records(items: list[dict], observed: str) -> list[Record]:
+    records = []
+    labeled = label_samples(items)
+    labeled.sort(key=lambda item: (item["platform"], item["topic"], 0 if item["is_top"] else 1, -item["engagement"]))
+    ranks: dict[tuple[str, str], int] = {}
+    for item in labeled:
+        key = (item["platform"], normalize_topic(item["topic"]))
+        ranks[key] = ranks.get(key, 0) + 1
+        posted = str(item.get("posted_at") or "")[:19]
+        records.append(
+            Record(
+                platform=item["platform"],
+                format=item["format"],
+                topic=item["topic"],
+                country="WW",
+                date=observed,
+                rank=ranks[key],
+                metrics={
+                    "kind": "post_sample",
+                    "caption": (item.get("caption") or "")[:400],
+                    "hook": item.get("hook") or "",
+                    "duration": item.get("duration"),
+                    "posted_at": posted,
+                    "author": item.get("author") or "",
+                    "likes": item.get("likes") or 0,
+                    "comments": item.get("comments") or 0,
+                    "shares": item.get("shares") or 0,
+                    "views": item.get("views") or 0,
+                    "engagement": item.get("engagement") or 0,
+                    "baseline": item.get("baseline") or 0,
+                    "vs_baseline": item.get("vs_baseline") or 0,
+                    "title": item.get("hook") or item["topic"],
+                },
+                source_url=item.get("url") or "",
+                source_name=NAME,
+                is_top=bool(item["is_top"]),
+            )
+        )
+    return records
+
+
+def record_to_post(record: Record) -> dict:
+    metrics = record.metrics or {}
+    return {
+        "platform": record.platform,
+        "format": record.format,
+        "topic": record.topic,
+        "topic_key": record.topic_key(),
+        "country": record.country,
+        "observed_on": record.date,
+        "rank": record.rank,
+        "is_top": bool(record.is_top),
+        "source_url": record.source_url,
+        "hook": metrics.get("hook") or "",
+        "caption": metrics.get("caption") or "",
+        "duration": metrics.get("duration"),
+        "posted_at": metrics.get("posted_at") or "",
+        "author": metrics.get("author") or "",
+        "engagement": metrics.get("engagement") or 0,
+        "baseline": metrics.get("baseline") or 0,
+        "vs_baseline": metrics.get("vs_baseline") or 0,
+        "likes": metrics.get("likes") or 0,
+        "comments": metrics.get("comments") or 0,
+        "shares": metrics.get("shares") or 0,
+        "views": metrics.get("views") or 0,
+        "metrics": metrics,
+    }
+
+
+def build_jobs(topics: list[dict], posts: int, platforms: list[str]) -> list[dict]:
+    hashtags = [item["hashtag"] for item in topics if item["hashtag"]]
+    keywords = [item["keyword"] for item in topics if item["keyword"]]
+    jobs = []
+    if "tiktok" in platforms and (hashtags or keywords):
+        payload = {
+            "resultsPerPage": posts,
+            "shouldDownloadVideos": False,
+            "shouldDownloadCovers": False,
+            "shouldDownloadSubtitles": False,
+            "excludePinnedPosts": True,
+        }
+        if hashtags:
+            payload["hashtags"] = hashtags
+        else:
+            payload["searchQueries"] = keywords
+        jobs.append(
+            {
+                "platform": "tiktok",
+                "actor": ACTORS["tiktok"],
+                "payload": payload,
+                "estimate": estimate_cost("tiktok", posts * max(len(hashtags or keywords), 1)),
+                "parser": parse_tiktok_item,
+            }
+        )
+    if "instagram" in platforms and (hashtags or keywords):
+        tags = hashtags or keywords
+        for results_type in ("posts", "reels"):
+            jobs.append(
+                {
+                    "platform": "instagram",
+                    "actor": ACTORS["instagram"],
+                    "payload": {
+                        "hashtags": tags,
+                        "resultsType": results_type,
+                        "resultsLimit": posts,
+                        "keywordSearch": not bool(hashtags),
+                    },
+                    "estimate": estimate_cost("instagram", posts * len(tags)),
+                    "parser": parse_instagram_item,
+                }
+            )
+    if "facebook" in platforms and (hashtags or keywords):
+        jobs.append(
+            {
+                "platform": "facebook",
+                "actor": ACTORS["facebook"],
+                "payload": {"keywordList": hashtags or keywords, "resultsLimit": posts},
+                "estimate": estimate_cost("facebook", posts * max(len(hashtags or keywords), 1)),
+                "parser": parse_facebook_item,
+            }
+        )
+    if "threads" in platforms and keywords:
+        jobs.append(
+            {
+                "platform": "threads",
+                "actor": ACTORS["threads"],
+                "payload": {
+                    "urls": [f"#{item['hashtag']}" if item["hashtag"] else item["keyword"] for item in topics],
+                    "maxResults": posts,
+                },
+                "estimate": estimate_cost("threads", posts * len(keywords)),
+                "parser": parse_threads_item,
+            }
+        )
+    return jobs
+
+
+def _ingest(rows: list, parser, topics: list[dict]) -> list[dict]:
+    parsed = []
+    for row in rows:
+        if not isinstance(row, dict):
+            continue
+        item = parser(row, _match_topic(_row_hint(row), topics))
+        if item:
+            parsed.append(item)
+    return parsed
+
+
+def _static_posts() -> list[dict]:
+    path = PUBLIC_DIR / "data" / "posts.json"
+    if not path.exists():
+        return []
+    try:
+        payload = json.loads(path.read_text(encoding="utf-8"))
+    except Exception:
+        return []
+    return payload if isinstance(payload, list) else payload.get("posts") or []
+
+
+def _run_age_hours(run: dict) -> float:
+    stamp = str(run.get("startedAt") or run.get("finishedAt") or "")
+    if not stamp:
+        return 9999.0
+    try:
+        started = datetime.fromisoformat(stamp.replace("Z", "+00:00"))
+    except ValueError:
+        return 9999.0
+    if started.tzinfo is None:
+        started = started.replace(tzinfo=timezone.utc)
+    return (datetime.now(timezone.utc) - started).total_seconds() / 3600
+
+
+def _lists_equal(left, right) -> bool:
+    def norm(values):
+        return sorted(str(item).lstrip("#").lower() for item in (values or []))
+
+    return norm(left) == norm(right)
+
+
+def _inputs_match(actual: dict, expected: dict) -> bool:
+    if not actual:
+        return False
+    for key in ("resultsType", "keywordSearch"):
+        if key in expected and actual.get(key) != expected.get(key):
+            return False
+    for key in ("hashtags", "keywordList", "searchQueries", "urls"):
+        if key in expected and not _lists_equal(actual.get(key), expected.get(key)):
+            return False
+    return True
+
+
+def _recent_runs(actor_id: str, token: str) -> list[dict]:
+    payload = _api_json(f"https://api.apify.com/v2/acts/{actor_id}/runs?limit=8&desc=1", token, timeout=20)
+    data = payload.get("data") or payload
+    items = data.get("items") if isinstance(data, dict) else data
+    return items if isinstance(items, list) else []
+
+
+def _run_input(run_id: str, token: str) -> dict:
+    try:
+        payload = _api_json(f"https://api.apify.com/v2/actor-runs/{run_id}/input", token, timeout=20)
+    except Exception:
+        return {}
+    return payload if isinstance(payload, dict) else {}
+
+
+def _dataset_items(run: dict, token: str) -> list:
+    dataset_id = run.get("defaultDatasetId")
+    if not dataset_id:
+        return []
+    items = _api_json(
+        f"https://api.apify.com/v2/datasets/{dataset_id}/items?clean=1&limit=100",
+        token,
+        timeout=30,
+    )
+    return items if isinstance(items, list) else []
+
+
+def _find_job_run(job: dict, token: str) -> dict | None:
+    for run in _recent_runs(job["actor"], token):
+        if _run_age_hours(run) > 48:
+            continue
+        if _inputs_match(_run_input(run.get("id"), token), job["payload"]):
+            return run
+    return None
+
+
+def _start_job(job: dict, token: str, budget: Budget) -> dict | None:
+    if budget.stopped or not budget.can(job["estimate"]):
+        budget.stop(budget.reason or "run budget reached")
+        return None
+    charge = min(max(job["estimate"] * 1.25, 0.02), max(budget.max_usd - budget.spent, 0.01))
+    query = urllib.parse.urlencode({"timeout": 180, "maxTotalChargeUsd": f"{charge:.4f}"})
+    started = _api_json(
+        f"https://api.apify.com/v2/acts/{job['actor']}/runs?{query}",
+        token,
+        body=job["payload"],
+        timeout=30,
+    )
+    return started.get("data") or started
 
 
 def collect(mode: str, start: date, end: date) -> list[Record]:
-    token = os.environ.get("APIFY_TOKEN", "").strip()
-    enabled = os.environ.get("APIFY_ENABLED", "").strip() == "1"
+    token = _env("APIFY_TOKEN")
+    enabled = _env("APIFY_ENABLED") == "1" or mode == "apify"
     if not token or not enabled:
-        print("  apify skipped: set APIFY_TOKEN and APIFY_ENABLED=1 to turn it on", flush=True)
+        print("  apify skipped: set APIFY_TOKEN and APIFY_ENABLED=1", flush=True)
         return []
-    print("  apify is enabled but actor ids are still blank; nothing collected", flush=True)
-    return []
+    if mode == "backfill":
+        return []
+    if mode == "daily" and not _topic_due():
+        print("  apify skipped: last sample is still within APIFY_INTERVAL_DAYS", flush=True)
+        return []
+
+    posts = max(3, _env_int("APIFY_POSTS", 6))
+    topic_limit = max(1, _env_int("APIFY_TOPICS", 3))
+    max_usd = _env_float("APIFY_MAX_USD", 0.40)
+    platforms = [name.strip() for name in _env("APIFY_PLATFORMS", "tiktok,instagram,facebook,threads").split(",") if name.strip()]
+    budget = Budget(max_usd)
+    remaining = remaining_credits(token)
+    if remaining is not None:
+        print(f"  apify remaining credits ~${remaining:.2f}", flush=True)
+        if remaining < 0.05:
+            budget.stop("monthly Apify credit is gone")
+            return []
+        budget.max_usd = min(budget.max_usd, remaining)
+
+    topics = pick_topics(_load_topic_rows(), topic_limit)
+    if not topics:
+        print("  apify skipped: no usable topics in the database", flush=True)
+        return []
+    print(
+        f"  apify topics={[item['hashtag'] or item['keyword'] for item in topics]} "
+        f"posts={posts} budget=${budget.max_usd:.2f}",
+        flush=True,
+    )
+    parsed: list[dict] = []
+    try:
+        for job in build_jobs(topics, posts, platforms):
+            parsed.extend(_ingest(run_actor(job["actor"], token, job["payload"], budget, job["estimate"]), job["parser"], topics))
+    except QuotaStop as exc:
+        budget.stop(str(exc))
+
+    records = _to_records(parsed, end.isoformat())
+    print(
+        f"  apify records={len(records)} spent~${budget.spent:.3f} stopped={budget.reason or 'no'}",
+        flush=True,
+    )
+    return records
+
+
+def hosted_sample() -> dict:
+    """Start or reuse weekly Apify runs using the published app's token."""
+    token = _env("APIFY_TOKEN")
+    enabled = _env("APIFY_ENABLED") != "0"
+    static = _static_posts()
+    if not token or not enabled:
+        return {"status": "skipped", "posts": static, "detail": "Apify is off"}
+    posts_n = max(3, _env_int("APIFY_POSTS", 4))
+    topic_limit = max(1, _env_int("APIFY_TOPICS", 2))
+    max_usd = _env_float("APIFY_MAX_USD", 0.25)
+    platforms = [name.strip() for name in _env("APIFY_PLATFORMS", "tiktok,instagram,facebook,threads").split(",") if name.strip()]
+    topics = pick_topics(_load_topic_rows(), topic_limit)
+    if not topics:
+        return {"status": "skipped", "posts": static, "detail": "no topics"}
+    budget = Budget(max_usd)
+    remaining = remaining_credits(token)
+    if remaining is not None and remaining < 0.05:
+        return {"status": "quota", "posts": static, "detail": "monthly Apify credit is gone"}
+    if remaining is not None:
+        budget.max_usd = min(budget.max_usd, remaining)
+    interval_hours = _env_int("APIFY_INTERVAL_DAYS", 7) * 24
+    jobs = build_jobs(topics, posts_n, platforms)
+    parsed: list[dict] = []
+    running = False
+    try:
+        for job in jobs:
+            run = _find_job_run(job, token)
+            status = (run or {}).get("status")
+            if run and status in {"READY", "RUNNING", "ABORTING"}:
+                running = True
+                continue
+            if run and status == "SUCCEEDED" and _run_age_hours(run) <= interval_hours:
+                parsed.extend(_ingest(_dataset_items(run, token), job["parser"], topics))
+                continue
+            started = _start_job(job, token, budget)
+            if started:
+                running = True
+    except QuotaStop as exc:
+        budget.stop(str(exc))
+        if not parsed and not static:
+            return {"status": "quota", "posts": static, "detail": str(exc)}
+    if running and not parsed:
+        return {"status": "running", "posts": static, "detail": "Apify sample is in progress"}
+    records = _to_records(parsed, date.today().isoformat())
+    posts = [record_to_post(record) for record in records] or static
+    status = "ready" if parsed else ("running" if running else "empty")
+    return {
+        "status": status,
+        "posts": posts,
+        "detail": f"topics={[item['hashtag'] or item['keyword'] for item in topics]} spent~${budget.spent:.3f}",
+        "count": len(posts),
+    }

@@ -1,0 +1,146 @@
+from trendradar.adapters.apify import (
+    Budget,
+    collect,
+    estimate_cost,
+    hashtag_from_topic,
+    hook_from_caption,
+    keyword_from_topic,
+    label_samples,
+    parse_facebook_item,
+    parse_instagram_item,
+    parse_threads_item,
+    parse_tiktok_item,
+    pick_topics,
+)
+
+
+def test_hashtag_and_keyword():
+    assert hashtag_from_topic("#HolidayMagic") == "HolidayMagic"
+    assert hashtag_from_topic("Feliz Navidad") is None
+    assert keyword_from_topic("Feliz Navidad") == "Feliz Navidad"
+    assert hook_from_caption("#tag\nWait for it\nmore") == "Wait for it"
+
+
+def test_parse_platform_rows():
+    tiktok = parse_tiktok_item(
+        {
+            "text": "wait for the drop #christmas",
+            "webVideoUrl": "https://www.tiktok.com/@a/video/1",
+            "diggCount": 800,
+            "commentCount": 10,
+            "shareCount": 5,
+            "createTimeISO": "2025-12-20T18:04:00.000Z",
+            "authorMeta": {"name": "a", "fans": 1000, "heart": 5000, "video": 10},
+            "videoMeta": {"duration": 12, "playCount": 9000},
+        },
+        "christmas",
+    )
+    assert tiktok["platform"] == "tiktok"
+    assert tiktok["format"] == "video"
+    assert tiktok["duration"] == 12
+    assert tiktok["engagement"] == 825
+    assert tiktok["baseline"] == 500.0
+
+    instagram = parse_instagram_item(
+        {
+            "caption": "All I want for Christmas",
+            "url": "https://www.instagram.com/p/abc/",
+            "type": "Video",
+            "videoDuration": 18,
+            "likesCount": 40,
+            "commentsCount": 2,
+            "timestamp": "2025-12-21T09:00:00.000Z",
+            "ownerUsername": "shop",
+            "ownerFollowersCount": 2000,
+        },
+        "christmas",
+    )
+    assert instagram["format"] == "video"
+    assert instagram["baseline"] == 40.0
+
+    facebook = parse_facebook_item(
+        {
+            "text": "holiday recap",
+            "url": "https://www.facebook.com/reel/1",
+            "likes": 12,
+            "comments": 1,
+            "shares": 0,
+            "date": "2025-12-22 08:00:00",
+            "user": {"name": "Page"},
+            "attachments": [{"type": "video"}],
+        },
+        "christmas",
+    )
+    assert facebook["format"] == "video"
+    assert facebook["author"] == "Page"
+
+    threads = parse_threads_item(
+        {
+            "text": "slow news day",
+            "url": "https://www.threads.net/@u/post/1",
+            "username": "u",
+            "likes": 3,
+            "replies": 1,
+            "timestamp": "2025-12-22T11:00:00.000Z",
+            "author": {"followerCount": 500},
+        },
+        "christmas",
+    )
+    assert threads["platform"] == "threads"
+    assert threads["format"] == "text"
+
+
+def test_label_samples_keeps_about_thirty_percent_under():
+    items = []
+    for index in range(10):
+        items.append(
+            {
+                "platform": "tiktok",
+                "topic": "christmas",
+                "engagement": 1000 - index * 80,
+                "baseline": 500 if index < 7 else 2000,
+                "format": "video",
+            }
+        )
+    labeled = label_samples(items)
+    unders = [item for item in labeled if not item["is_top"]]
+    assert 2 <= len(unders) <= 4
+    assert all(item["vs_baseline"] >= 0 for item in labeled)
+
+
+def test_pick_topics_prefers_hashtags():
+    picked = pick_topics(
+        [
+            {"topic": "#HolidayMagic", "rank": 1},
+            {"topic": "Feliz Navidad", "rank": 1},
+            {"topic": "christmas", "rank": 2},
+        ],
+        2,
+    )
+    assert picked[0]["hashtag"] == "HolidayMagic"
+    assert any(item["hashtag"] == "christmas" for item in picked)
+
+
+def test_budget_stops_before_overrun():
+    budget = Budget(0.10)
+    assert budget.can(0.08)
+    budget.charge(0.08)
+    assert not budget.can(0.05)
+    budget.stop("run budget reached")
+    assert budget.stopped
+    assert estimate_cost("tiktok", 6) > 0.02
+
+
+def test_collect_skips_without_token(monkeypatch):
+    monkeypatch.delenv("APIFY_TOKEN", raising=False)
+    monkeypatch.setenv("APIFY_ENABLED", "1")
+    assert collect("apify", __import__("datetime").date.today(), __import__("datetime").date.today()) == []
+
+
+def test_hosted_sample_skips_without_token(monkeypatch):
+    from trendradar.adapters.apify import hosted_sample
+
+    monkeypatch.delenv("APIFY_TOKEN", raising=False)
+    result = hosted_sample()
+    assert result["status"] == "skipped"
+    assert isinstance(result["posts"], list)

@@ -62,7 +62,40 @@ python -m trendradar serve --port 8000
 
 Open `http://127.0.0.1:8000`. The same files are written to `public/` so the dashboard can be published as a static site. After a collection run, `python -m trendradar export` refreshes `public/data/`. The published host loads the Flask app from `app.py`.
 
-The dashboard has Weekly, Monthly, and Yearly views, filters for platform, format, and country, a topic movement chart, an opportunity panel, and a top-versus-underperformer list.
+The dashboard has Weekly, Monthly, and Yearly views, filters for platform, format, and country, a topic movement chart, an opportunity panel, a per-topic post sample panel (hook, duration, format, posting time, engagement vs the account baseline), and a top-versus-underperformer list.
+
+## Apify post samples
+
+When `APIFY_TOKEN` and `APIFY_ENABLED=1` are set, a weekly job pulls a few public posts for the current top hashtags from TikTok, Instagram (feed + Reels), Facebook, and Threads. Only public Apify actors are used. There is no login and no cookie.
+
+```bash
+APIFY_ENABLED=1 APIFY_TOPICS=3 APIFY_POSTS=6 python -m trendradar apify
+```
+
+The daily job also runs this collector about once a week (`APIFY_INTERVAL_DAYS`, default 7). Each platform run sends `maxTotalChargeUsd`. A 402 or a credit error stops the rest of the platforms instead of retrying. On the published app, `GET /api/posts` reuses that weekly run (or starts one if it is due) and never spends more than `APIFY_MAX_USD`.
+
+Default actors:
+
+- TikTok: `clockworks/tiktok-scraper`
+- Instagram: `apify/instagram-hashtag-scraper` (posts, then reels)
+- Facebook: `apify/facebook-hashtag-scraper`
+- Threads: `sourabhbgp/threads-scraper` (no official Threads actor)
+
+Posts land on the same record shape as everything else. Per topic and platform, engagement is compared with that account's baseline (likes-per-video, followers, or the topic median when the actor does not expose an account size). The sample is rebalanced to about 70% above-baseline posts and 30% below.
+
+### Cost on the $5/month free plan
+
+A default weekly run (3 topics × about 6 posts × 4 platforms, plus a second Instagram pass for Reels) is roughly **$0.20–$0.40**:
+
+| Actor | Pricing used | 3 topics × 6 posts |
+| --- | --- | --- |
+| TikTok | $0.006 start + $0.0037 / result | ~$0.07 |
+| Instagram posts | $0.0026 / result | ~$0.05 |
+| Instagram reels | $0.0026 / result | ~$0.05 |
+| Facebook | $0.005 / post | ~$0.09 |
+| Threads | $0.002 / result | ~$0.04 |
+
+Four weekly runs stay around **$1–$1.60 / month**, well under $5. Keep `APIFY_MAX_USD` at `0.40` (or lower) so one bad run cannot spend the month. Skip video downloads and transcripts; those add-ons are the usual way this gets expensive.
 
 ## Add a source adapter
 
@@ -104,8 +137,14 @@ def collect(mode: str, start: date, end: date) -> list[Record]:
 | --- | --- | --- |
 | `KEENABLE_API_KEY` | No | Keenable search and fetch for live recap pages. Without it, the adapter uses Keenable's public endpoints. |
 | `YOUTUBE_API_KEY` | No | YouTube Data API `videos.list` with `chart=mostPopular`. The daily job skips YouTube when this is unset. |
-| `APIFY_TOKEN` | No | Optional Apify samples. The adapter stays off unless `APIFY_ENABLED=1` as well. |
-| `APIFY_ENABLED` | No | Set to `1` to turn the Apify stub on after you add actor ids. |
+| `APIFY_TOKEN` | No | Personal Apify API token. The collector stays off without it. |
+| `APIFY_ENABLED` | No | Set to `1` to collect public post samples. The `apify` CLI command turns this on for that run. |
+| `APIFY_TOPICS` | No | How many current hashtags to sample. Default `3`. |
+| `APIFY_POSTS` | No | Posts per topic per actor run. Default `6`. |
+| `APIFY_MAX_USD` | No | Hard cap for one collection run. Default `0.40`. |
+| `APIFY_INTERVAL_DAYS` | No | Minimum days between automatic daily-job samples. Default `7`. |
+| `APIFY_PLATFORMS` | No | Comma list. Default `tiktok,instagram,facebook,threads`. |
+| `APIFY_FORCE` | No | Set to `1` to ignore the weekly interval. |
 | `TRENDRADAR_YOUTUBE_ZIP` | No | Path to an already downloaded YouTube dataset zip. |
 
 Keenable Time Machine is not enabled, so `trendradar/adapters/keenable_timemachine.py` is a stub that collects nothing.

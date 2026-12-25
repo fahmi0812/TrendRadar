@@ -84,6 +84,12 @@ select {
 .phase.peak { color: var(--peak); }
 .phase.declining { color: var(--fall); }
 .compare { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+.diff { margin: 0 0 10px; color: var(--muted); font-size: 14px; }
+.post-card .hook { margin: 4px 0 6px; }
+.post-card .stat { display: flex; flex-wrap: wrap; gap: 8px 12px; font-size: 13px; color: var(--muted); }
+.post-card .vs { font-weight: 700; }
+.post-card .vs.up { color: var(--rise); }
+.post-card .vs.down { color: var(--fall); }
 a { color: var(--accent); }
 
 @media (max-width: 800px) {

@@ -7,6 +7,7 @@ import sqlite3
 from datetime import datetime, timezone
 
 from trendradar.config import PUBLIC_DIR, countries
+from trendradar.records import normalize_topic
 
 TOPICS_PER_SLICE = 20
 OPPORTUNITIES_PER_SLICE = 15
@@ -130,12 +131,44 @@ def export_dashboard(conn: sqlite3.Connection) -> None:
         },
     }
 
+    posts = []
+    for row in conn.execute(
+        """
+        SELECT platform, format, topic, country, observed_on, rank,
+               is_top, ROUND(norm_score, 3) AS norm_score, source_url, metrics_json
+        FROM observations
+        WHERE source_name = 'apify'
+        ORDER BY topic, platform, is_top DESC, rank ASC
+        """
+    ):
+        item = dict(row)
+        metrics = json.loads(item.pop("metrics_json") or "{}")
+        item["metrics"] = metrics
+        item["is_top"] = bool(item["is_top"])
+        item["hook"] = metrics.get("hook") or metrics.get("title") or ""
+        item["caption"] = metrics.get("caption") or ""
+        item["duration"] = metrics.get("duration")
+        item["posted_at"] = metrics.get("posted_at") or ""
+        item["author"] = metrics.get("author") or ""
+        item["engagement"] = metrics.get("engagement") or 0
+        item["baseline"] = metrics.get("baseline") or 0
+        item["vs_baseline"] = metrics.get("vs_baseline") or 0
+        item["likes"] = metrics.get("likes") or 0
+        item["comments"] = metrics.get("comments") or 0
+        item["shares"] = metrics.get("shares") or 0
+        item["views"] = metrics.get("views") or 0
+        item["topic_key"] = normalize_topic(item["topic"])
+        posts.append(item)
+
+    payload_meta["post_samples"] = len(posts)
     _write(data_dir / "meta.json", payload_meta)
     _write(data_dir / "periods.json", periods)
     _write(data_dir / "opportunities.json", opportunities)
     _write(data_dir / "samples.json", samples)
+    _write(data_dir / "posts.json", posts)
     print(
-        f"exported periods={len(periods)} opportunities={len(opportunities)} samples={len(samples)}",
+        f"exported periods={len(periods)} opportunities={len(opportunities)} "
+        f"samples={len(samples)} posts={len(posts)}",
         flush=True,
     )
 

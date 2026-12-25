@@ -9,3 +9,9 @@ def test_flask_entrypoint_serves_dashboard():
     meta = client.get("/data/meta.json")
     assert meta.status_code == 200
     assert meta.json["counts"]["observations"] > 0
+    posts = client.get("/data/posts.json")
+    assert posts.status_code == 200
+    assert isinstance(posts.json, list)
+    api = client.get("/api/posts")
+    assert api.status_code == 200
+    assert api.json["status"] in {"skipped", "ready", "running", "empty", "quota"}
