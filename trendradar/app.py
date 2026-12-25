@@ -16,15 +16,15 @@ def create_app() -> Flask:
 
     @app.get("/api/posts")
     def api_posts():
-        # Read first. Only POST actor runs if this week has no sample yet; Apify
-        # last-run checks and maxTotalChargeUsd stop a public client from repeating it.
+        # Harvest last Apify datasets. If this week has none, start actors in this
+        # request and wait briefly. Existing runs plus maxTotalChargeUsd cap repeats.
         from trendradar.adapters.apify import hosted_sample
 
         try:
-            result = hosted_sample(start=False)
-            if result.get("status") == "empty":
-                result = hosted_sample(start=True)
-            return jsonify(result)
+            result = hosted_sample(start=True)
+            response = jsonify(result)
+            response.headers["Cache-Control"] = "no-store"
+            return response
         except Exception as exc:
             return jsonify(
                 {
@@ -32,6 +32,7 @@ def create_app() -> Flask:
                     "posts": [],
                     "detail": str(exc)[:300],
                     "failures": [{"platform": "*", "reason": str(exc)[:240]}],
+                    "spent": 0,
                 }
             )
 

@@ -910,68 +910,118 @@ def collect(mode: str, start: date, end: date) -> list[Record]:
     return records
 
 
+def _run_usage(run: dict) -> float:
+    return _num(_nested(run, "usageTotalUsd"), _nested(run, "stats", "costUsd"))
+
+
+def _poll_run(run_id: str, token: str, timeout: int = 45) -> dict:
+    deadline = time.time() + timeout
+    data: dict = {"id": run_id, "status": "RUNNING"}
+    while time.time() < deadline:
+        info = _api_json(f"https://api.apify.com/v2/actor-runs/{run_id}", token, timeout=20)
+        data = info.get("data") or info
+        status = data.get("status")
+        if status not in {"READY", "RUNNING", "ABORTING"}:
+            return data
+        time.sleep(3)
+    return data
+
+
 def hosted_sample(start: bool = False) -> dict:
-    """Reuse the weekly Apify sample. Paid actor starts only when start=True and the week is due."""
+    """Harvest the weekly Apify sample from last run ids. start=True POSTs actors if the week is due."""
     token = _env("APIFY_TOKEN")
     enabled = _env("APIFY_ENABLED") != "0"
     static = _static_posts()
     if not token or not enabled:
-        return {"status": "skipped", "posts": static, "detail": "Apify is off", "failures": []}
+        return {"status": "skipped", "posts": static, "detail": "Apify is off", "failures": [], "spent": 0}
     posts_n = max(3, _env_int("APIFY_POSTS", 4))
     topic_limit = max(1, _env_int("APIFY_TOPICS", 2))
     max_usd = _env_float("APIFY_MAX_USD", 0.25)
     platforms = [
         name.strip()
-        for name in _env("APIFY_PLATFORMS", "tiktok,instagram,facebook,threads").split(",")
+        for name in _env("APIFY_PLATFORMS", "tiktok,instagram,threads").split(",")
         if name.strip()
     ]
     topics = pick_topics(_load_topic_rows(), topic_limit) or pick_topics(list(FALLBACK_TOPICS), topic_limit)
     if not topics:
-        return {"status": "skipped", "posts": static, "detail": "no topics", "failures": []}
+        return {"status": "skipped", "posts": static, "detail": "no topics", "failures": [], "spent": 0}
     budget = Budget(max_usd)
     remaining = remaining_credits(token)
     if remaining is not None and remaining < 0.05:
-        return {"status": "quota", "posts": static, "detail": "monthly Apify credit is gone", "failures": []}
+        return {"status": "quota", "posts": static, "detail": "monthly Apify credit is gone", "failures": [], "spent": 0}
     if remaining is not None:
         budget.max_usd = min(budget.max_usd, remaining)
     interval_hours = _env_int("APIFY_INTERVAL_DAYS", 7) * 24
-    jobs = build_jobs(topics, posts_n, platforms)
+    jobs = [
+        job
+        for job in build_jobs(topics, posts_n, platforms)
+        if job["payload"].get("resultsType") != "reels"
+    ]
     parsed: list[dict] = []
     running = False
-    failures: list[dict] = []
+    failures: list[dict] = [{"platform": "facebook", "reason": "skipped this run to keep the serverless request under budget; hashtag actor is often under maintenance"}]
+    pending: list[tuple[dict, dict]] = []
+    spent = 0.0
+
+    def harvest(job: dict, run: dict) -> None:
+        nonlocal spent, running
+        status = run.get("status")
+        spent += _run_usage(run)
+        if status in {"READY", "RUNNING", "ABORTING"}:
+            running = True
+            return
+        if status == "SUCCEEDED" and _run_age_hours(run) <= interval_hours:
+            parsed.extend(_ingest(_dataset_items(run, token), job["parser"], topics))
+            return
+        if status in {"FAILED", "ABORTED", "TIMED-OUT"}:
+            failures.append({"platform": job["platform"], "reason": str(run.get("statusMessage") or status)})
+
     try:
         for job in jobs:
             try:
                 run = _find_job_run(job, token)
-                status = (run or {}).get("status")
-                if run and status in {"READY", "RUNNING", "ABORTING"}:
-                    running = True
-                    continue
-                if run and status == "SUCCEEDED" and _run_age_hours(run) <= interval_hours:
-                    parsed.extend(_ingest(_dataset_items(run, token), job["parser"], topics))
-                    continue
-                if run and status in {"FAILED", "ABORTED", "TIMED-OUT"}:
-                    failures.append(
-                        {
-                            "platform": job["platform"],
-                            "reason": str(run.get("statusMessage") or status),
-                        }
-                    )
+                if run:
+                    harvest(job, run)
                     continue
                 if not start:
                     continue
                 started = _start_job(job, token, budget)
-                if started:
+                if started and started.get("id"):
+                    pending.append((job, started))
                     running = True
             except QuotaStop:
                 raise
             except Exception as exc:
                 failures.append({"platform": job["platform"], "reason": str(exc)[:240]})
+        if start and pending:
+            deadline = time.time() + 45
+            left = list(pending)
+            while left and time.time() < deadline:
+                still = []
+                for job, started in left:
+                    try:
+                        info = _api_json(
+                            f"https://api.apify.com/v2/actor-runs/{started['id']}",
+                            token,
+                            timeout=20,
+                        )
+                        data = info.get("data") or info
+                        if data.get("status") in {"READY", "RUNNING", "ABORTING"}:
+                            still.append((job, started))
+                        else:
+                            harvest(job, data)
+                    except Exception as exc:
+                        failures.append({"platform": job["platform"], "reason": str(exc)[:240]})
+                left = still
+                if left:
+                    time.sleep(3)
     except QuotaStop as exc:
         budget.stop(str(exc))
         failures.append({"platform": "*", "reason": str(exc)[:240]})
+
     records = _to_records(parsed, date.today().isoformat())
     posts = [record_to_post(record) for record in records] or static
+    platforms_found = sorted({item["platform"] for item in posts}) if posts else []
     if parsed:
         status = "ready"
     elif running:
@@ -985,8 +1035,9 @@ def hosted_sample(start: bool = False) -> dict:
         "posts": posts,
         "detail": (
             f"topics={[item['hashtag'] or item['keyword'] for item in topics]} "
-            f"spent~${budget.spent:.3f} start={start} {budget.reason or ''}"
+            f"spent~${max(spent, budget.spent):.3f} start={start} platforms={platforms_found} {budget.reason or ''}"
         ).strip(),
         "count": len(posts),
         "failures": failures,
+        "spent": round(max(spent, budget.spent), 4),
     }
