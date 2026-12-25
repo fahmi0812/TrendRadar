@@ -36,7 +36,7 @@ Public read-only files for another agent (for example Muse7-Agency). Schema: `sc
 
 `formulas.json` is 12 formulas (F01–F04 evergreen_upgrade, F05–F08 current, F09–F12 out_of_box) and 5 findings (K01–K05), with Indonesian copy as written on the Bedah page. Do not put this prompt on the web UI.
 
-To rebuild the library on a CPU-only Linux VM (no Apify): `python -m trendradar videos --out DIR` then `python -m trendradar bedah --library DIR`, then an LLM writes `formulas.json` from `report.json` + sheets. Validate/publish with `python -m trendradar formulas validate FILE` and `formulas publish FILE`. Full notes: `docs/BEDAH.md`. Snapshot: `data/bedah/2026-12-25/`.
+To rebuild the library on a CPU-only Linux VM (no Apify): `python -m trendradar videos --out DIR` then `python -m trendradar bedah --library DIR --workers 2`, then an LLM writes `formulas.json` from `report.json` + sheets + `audio_vfx/*.json`. Bedah now also captures Demucs stems, YAMNet SFX, beat-sync cuts, and heuristic VFX. Validate/publish with `python -m trendradar formulas validate FILE` and `formulas publish FILE`. Full notes: `docs/BEDAH.md`. Snapshot: `data/bedah/2026-12-25/`.
 
 ## What it stores
 

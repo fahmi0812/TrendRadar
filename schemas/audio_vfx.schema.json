@@ -1,0 +1,115 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://trend-radar-8cc6.apps.grok.bot/data/audio_vfx.schema.json",
+  "title": "Trend Radar per-video audio/VFX bedah result",
+  "type": "object",
+  "additionalProperties": true,
+  "required": [
+    "schema_version",
+    "key",
+    "status",
+    "audio_separation",
+    "sfx_events",
+    "sfx_summary",
+    "beat_sync",
+    "vfx_events",
+    "vfx_summary",
+    "song_recognition"
+  ],
+  "properties": {
+    "schema_version": { "type": "integer", "const": 1 },
+    "key": { "type": "string", "minLength": 1 },
+    "status": { "enum": ["ok", "error", "missing_file", "skipped"] },
+    "error": { "type": "string" },
+    "audio_separation": {
+      "type": "object",
+      "required": ["enabled"],
+      "properties": {
+        "enabled": { "type": "boolean" },
+        "model": { "type": "string" },
+        "strategy": { "type": "string" },
+        "cached": { "type": "boolean" },
+        "device": { "type": "string" },
+        "stems": { "type": "object" },
+        "skipped_reason": { "type": ["string", "null"] },
+        "error": { "type": "string" }
+      }
+    },
+    "sfx_events": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["t_sec", "label", "category", "confidence"],
+        "properties": {
+          "t_sec": { "type": "number" },
+          "label": { "type": "string" },
+          "category": { "type": "string" },
+          "confidence": { "type": "number" }
+        }
+      }
+    },
+    "sfx_summary": {
+      "type": "object",
+      "required": ["total_sfx", "sfx_density_per_sec", "top_categories", "hook_window_sfx_hits"],
+      "properties": {
+        "total_sfx": { "type": "integer", "minimum": 0 },
+        "sfx_density_per_sec": { "type": "number", "minimum": 0 },
+        "top_categories": { "type": "array" },
+        "hook_window_sfx_hits": { "type": "integer", "minimum": 0 }
+      }
+    },
+    "beat_sync": {
+      "type": "object",
+      "required": ["bpm", "beat_times_sec", "cut_times_sec", "beat_sync_cut_count", "total_cuts", "beat_sync_pct"],
+      "properties": {
+        "bpm": { "type": ["number", "null"] },
+        "beat_times_sec": { "type": "array", "items": { "type": "number" } },
+        "cut_times_sec": { "type": "array", "items": { "type": "number" } },
+        "beat_sync_cut_count": { "type": "integer", "minimum": 0 },
+        "total_cuts": { "type": "integer", "minimum": 0 },
+        "beat_sync_pct": { "type": "number", "minimum": 0, "maximum": 100 },
+        "tolerance_sec": { "type": "number" }
+      }
+    },
+    "vfx_events": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["start_sec", "end_sec", "type"],
+        "properties": {
+          "start_sec": { "type": "number" },
+          "end_sec": { "type": "number" },
+          "type": {
+            "enum": ["zoom_push_in", "shake", "flash_whiteout", "color_shift", "speed_ramp"]
+          },
+          "intensity": { "type": "number" },
+          "confidence": { "type": "number" }
+        }
+      }
+    },
+    "vfx_summary": {
+      "type": "object",
+      "required": ["counts", "total", "density_per_sec", "density_per_min"],
+      "properties": {
+        "counts": { "type": "object" },
+        "total": { "type": "integer", "minimum": 0 },
+        "density_per_sec": { "type": "number", "minimum": 0 },
+        "density_per_min": { "type": "number", "minimum": 0 }
+      }
+    },
+    "song_recognition": {
+      "type": "object",
+      "required": ["enabled"],
+      "properties": {
+        "enabled": { "type": "boolean" },
+        "skipped_reason": { "type": "string" },
+        "matched": { "type": "boolean" },
+        "artist": { "type": ["string", "null"] },
+        "title": { "type": ["string", "null"] },
+        "album": { "type": ["string", "null"] },
+        "release_date": { "type": ["string", "null"] },
+        "confidence": { "type": ["number", "null"] }
+      }
+    }
+  }
+}

@@ -38,8 +38,15 @@ def main() -> None:
     videos.add_argument("--under", type=int, default=30)
     videos.add_argument("--links-csv", default=None, help="User-provided Instagram/X (etc) URL list")
 
-    bedah_cmd = sub.add_parser("bedah", help="Layer-1 metrics, sheets, and report.json")
+    bedah_cmd = sub.add_parser("bedah", help="Layer-1 metrics, sheets, audio/VFX, and report.json")
     bedah_cmd.add_argument("--library", required=True)
+    bedah_cmd.add_argument("--workers", type=int, default=2, help="CPU workers for Stage A/C (default 2)")
+    bedah_cmd.add_argument("--force", action="store_true", help="Recompute audio/VFX JSON even if cached")
+    bedah_cmd.add_argument("--skip-audio-vfx", action="store_true", help="Skip separation, SFX, beats, VFX, AudD")
+    bedah_cmd.add_argument("--skip-separation", action="store_true", help="Skip Demucs; tag mix audio instead")
+    bedah_cmd.add_argument("--skip-sfx", action="store_true")
+    bedah_cmd.add_argument("--skip-vfx", action="store_true")
+    bedah_cmd.add_argument("--skip-song", action="store_true", help="Skip optional AudD lookup")
 
     formulas = sub.add_parser("formulas", help="Validate or publish formulas.json")
     form_sub = formulas.add_subparsers(dest="formulas_cmd", required=True)
@@ -87,7 +94,16 @@ def main() -> None:
     elif args.command == "bedah":
         from trendradar.bedah.analyze import run_bedah
 
-        run_bedah(args.library)
+        run_bedah(
+            args.library,
+            workers=args.workers,
+            force=args.force,
+            skip_audio_vfx=args.skip_audio_vfx,
+            skip_separation=args.skip_separation,
+            skip_sfx=args.skip_sfx,
+            skip_vfx=args.skip_vfx,
+            skip_song=args.skip_song,
+        )
     elif args.command == "formulas":
         from trendradar.bedah.formulas import publish_formulas, validate_formulas
 

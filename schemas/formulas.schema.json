@@ -155,7 +155,14 @@
           "minItems": 1,
           "items": { "$ref": "#/$defs/example" }
         },
-        "ai_production": { "type": "string", "minLength": 1 }
+        "ai_production": { "type": "string", "minLength": 1 },
+        "sfx_per_sec": { "type": ["number", "null"], "minimum": 0 },
+        "beat_sync_pct": { "type": ["number", "null"], "minimum": 0, "maximum": 100 },
+        "vfx_patterns": {
+          "type": "array",
+          "items": { "type": "string", "minLength": 1 }
+        },
+        "sound_design": { "type": "string" }
       }
     }
   }

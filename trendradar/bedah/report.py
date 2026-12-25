@@ -63,6 +63,10 @@ def summarize_group(rows: list[dict], motion: dict[tuple[str, str], bool]) -> di
     music = []
     ocr = []
     motion_flags = []
+    sfx_density = []
+    beat_sync = []
+    vfx_density = []
+    hook_sfx = []
     for row in rows:
         durations.append(_num(row.get("duration_s") or row.get("duration")))
         shots.append(_num(row.get("shot_count")))
@@ -81,6 +85,10 @@ def summarize_group(rows: list[dict], motion: dict[tuple[str, str], bool]) -> di
         key = (str(row.get("platform") or ""), str(row.get("id") or ""))
         if key in motion:
             motion_flags.append(motion[key])
+        sfx_density.append(_num(row.get("sfx_density_per_sec")))
+        beat_sync.append(_num(row.get("beat_sync_pct")))
+        vfx_density.append(_num(row.get("vfx_density_per_min")))
+        hook_sfx.append(_num(row.get("hook_sfx_hits")))
     summary = {
         "n": len(rows),
         "duration_s": _median(durations),
@@ -91,6 +99,10 @@ def summarize_group(rows: list[dict], motion: dict[tuple[str, str], bool]) -> di
         "music_sfx_only_share": _share(music),
         "ocr_in_3s_share": _share(ocr),
         "motion_by_0_2s_share": _share(motion_flags) if motion_flags else None,
+        "sfx_density_per_sec": _median(sfx_density),
+        "hook_sfx_hits": _median(hook_sfx),
+        "beat_sync_pct": _median(beat_sync),
+        "vfx_density_per_min": _median(vfx_density),
     }
     return summary
 

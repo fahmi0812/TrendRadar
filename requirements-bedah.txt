@@ -3,6 +3,19 @@
 yt-dlp>=2024.12.13
 faster-whisper>=1.1.0
 pillow>=10.4.0
+numpy>=1.26.0
+scipy>=1.11.0
+librosa>=0.10.0
+soundfile>=0.12.0
+opencv-python-headless>=4.8.0
+onnxruntime>=1.16.0
+demucs>=4.0.1
+torch
+torchaudio
 
+# CPU-only Linux: install Torch wheels first, then this file.
+#   pip install torch torchaudio --index-url https://download.pytorch.org/whl/cpu
+#   pip install -r requirements-bedah.txt
+#
 # System packages (Debian/Ubuntu):
-#   sudo apt-get install -y ffmpeg tesseract-ocr tesseract-ocr-jpn tesseract-ocr-kor tesseract-ocr-ind
+#   sudo apt-get install -y ffmpeg tesseract-ocr tesseract-ocr-jpn tesseract-ocr-kor tesseract-ocr-ind libsndfile1

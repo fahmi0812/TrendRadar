@@ -1,0 +1,7 @@
+yamnet_class_map.csv is copied from Google YAMNet / AudioSet class names.
+
+YAMNet weights and code: Apache License 2.0, Copyright 2022 Google LLC.
+AudioSet ontology and labels: Creative Commons Attribution 4.0.
+
+The ONNX conversion used at runtime is downloaded on first SFX run
+(not stored in git) from a public YAMNet ONNX export of the same weights.
