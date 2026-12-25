@@ -6,11 +6,22 @@
     {"code": "ID", "name": "Indonesia", "trends24": "indonesia", "wiki": "id.wikipedia", "google": "ID"},
     {"code": "BR", "name": "Brazil", "trends24": "brazil", "wiki": "pt.wikipedia", "google": "BR"},
     {"code": "JP", "name": "Japan", "trends24": "japan", "wiki": "ja.wikipedia", "google": "JP"},
+    {"code": "CN", "name": "China", "trends24": "", "wiki": "", "google": ""},
     {"code": "WW", "name": "Worldwide", "trends24": "", "wiki": "en.wikipedia", "google": ""}
   ],
   "backfill_start": "2024-01-01",
   "x_snapshot_density": "month",
   "x_recent_weekly_weeks": 16,
   "youtube_countries": ["US", "GB", "IN", "ID", "BR", "JP"],
-  "request_pause_seconds": 0.4
+  "request_pause_seconds": 0.4,
+  "apify": {
+    "budget_usd": 10,
+    "weekly_max_usd": 1.25,
+    "enable_other_platforms": false,
+    "platforms": ["douyin"],
+    "topics": 10,
+    "posts": 20,
+    "actor": "logiover/douyin-scraper",
+    "price_per_1k": 3.5
+  }
 }

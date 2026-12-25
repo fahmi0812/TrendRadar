@@ -20,6 +20,8 @@ def collect(mode: str, start: date, end: date) -> list[Record]:
     today = end.isoformat()
     for country in countries():
         geo = country.get("google") or ""
+        if country["code"] != "WW" and not geo:
+            continue
         url = "https://trends.google.com/trending/rss"
         if geo:
             url += f"?geo={geo}"

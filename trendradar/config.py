@@ -24,3 +24,20 @@ def countries() -> list[dict]:
 
 def country_codes() -> list[str]:
     return [row["code"] for row in countries()]
+
+
+def apify_config() -> dict:
+    cfg = load_config().get("apify") or {}
+    platforms = cfg.get("platforms") or ["douyin"]
+    if not isinstance(platforms, list):
+        platforms = [str(platforms)]
+    return {
+        "budget_usd": float(cfg.get("budget_usd") or 10),
+        "weekly_max_usd": float(cfg.get("weekly_max_usd") or 1.25),
+        "enable_other_platforms": bool(cfg.get("enable_other_platforms")),
+        "platforms": [str(name).strip() for name in platforms if str(name).strip()],
+        "topics": int(cfg.get("topics") or 10),
+        "posts": int(cfg.get("posts") or 20),
+        "actor": str(cfg.get("actor") or "logiover/douyin-scraper"),
+        "price_per_1k": float(cfg.get("price_per_1k") or 3.5),
+    }

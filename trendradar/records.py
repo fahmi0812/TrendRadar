@@ -6,7 +6,7 @@ import re
 from dataclasses import dataclass, field
 
 
-FORMATS = ("video", "text", "carousel", "photo")
+FORMATS = ("video", "text", "carousel", "photo", "short_video")
 PLATFORMS = (
     "tiktok",
     "instagram",
@@ -16,6 +16,7 @@ PLATFORMS = (
     "youtube",
     "google",
     "wikipedia",
+    "douyin",
 )
 
 

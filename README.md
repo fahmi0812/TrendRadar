@@ -14,11 +14,11 @@ Public GET JSON (verified live):
 - GET /data/meta.json — catalog: generated_at, countries, platforms, formats, counts (observations, tops, unders), coverage (platform, country, first_day, last_day, rows), period_keys.week/month/year.
 - GET /data/periods.json — topic scores per window. Fields: period_type (week|month|year), period_key, topic_key, topic, country, platform, format, score, best_rank, phase (rising|peak|declining), top_count, under_count.
 - GET /data/opportunities.json — hot on some platforms, quiet on others. Fields: period_type, period_key, topic_key, topic, country, hot_platforms, quiet_platforms, score.
-- GET /data/samples.json — recent board rows, ~70% top / ~30% under. Fields: platform, format, topic, country, observed_on, rank, is_top, norm_score, source_url, metrics.
+- GET /data/samples.json — recent board rows, ~70% top / ~30% under. Fields: platform, format, topic, country, observed_on, rank, is_top, norm_score, source_url, metrics. Platforms include douyin (CN, format short_video).
 - GET /data/posts.json — cached Apify post samples (array; may be empty). Same post objects as /api/posts.
-- GET /api/posts — live harvest of weekly public post samples. Fields: status, count, spent, failures, posts[]. Each post: platform, format, topic, topic_key, hook, caption, duration, posted_at, author, engagement, baseline, vs_baseline, likes, is_top, source_url.
+- GET /api/posts — live harvest of weekly public post samples. Fields: status, count, spent, failures, posts[]. Each post: platform, format, topic, topic_key, hook, caption, duration, posted_at, author, engagement, baseline, vs_baseline, likes, comments, shares, saves, hashtags, is_top, source_url. Douyin posts are country CN, format short_video.
 
-How to use: pull meta.json then periods.json for the latest week/month/year per platform; compare is_top true vs false in samples.json and /api/posts (hook, duration, format, posted_at, vs_baseline); turn winning hooks and gaps into short-video and post ideas.
+How to use: pull meta.json then periods.json for the latest week/month/year per platform (including douyin/CN); compare is_top true vs false in samples.json and /api/posts (hook, duration, format, posted_at, vs_baseline); turn winning hooks and gaps into short-video and post ideas.
 
 Read-only. Never call POST /api/collect. Never ask for or send any token.
 ```
@@ -28,7 +28,7 @@ Read-only. Never call POST /api/collect. Never ask for or send any token.
 Every adapter returns records with:
 
 - platform
-- format (`video`, `text`, `carousel`, `photo`)
+- format (`video`, `text`, `carousel`, `photo`, `short_video`)
 - topic, hashtag, or sound
 - country
 - date
@@ -61,6 +61,8 @@ python -m trendradar backfill
 
 This reads one archived trends24 page per month for X, plus weekly snapshots for the latest 16 weeks, archived TikTok Creative Center pages, the Hugging Face TikTok hashtag and sound dump, the CC0 YouTube trending dataset, and monthly Wikimedia pageviews. Raw downloads and HTML snapshots are cached under `data/cache/`. Set `x_snapshot_density` to `week` in `config.json` if you want a weekly X snapshot for the whole history.
 
+China is Douyin-only. The daily Douyin hot list comes from `GET https://60s.viki.moe/v2/douyin` (about 50 `{title, hot_value, cover, link}` rows) and is stored as platform `douyin`, country `CN`, format `short_video`, rank = list order. Backfill tries **one** Wayback snapshot of `https://www.douyin.com/hot`. The CDX index has 2021 captures, but those pages are a login wall / JS shell with no usable hot-list rows, so history is skipped.
+
 The YouTube dataset currently published on Kaggle covers 2025-12-10 through the latest daily file. Earlier YouTube chart history is not in that file.
 
 ## Daily job
@@ -69,7 +71,7 @@ The YouTube dataset currently published on Kaggle covers 2025-12-10 through the 
 python -m trendradar daily
 ```
 
-The daily job collects live sources: Google Trends RSS, Wikimedia pageviews, Keenable recap pages for X, TikTok, Instagram, Facebook, and Threads, and YouTube `mostPopular` when a key is present. Run it from cron, or keep the simple scheduler open:
+The daily job collects live sources: the Douyin hot list for China, Google Trends RSS, Wikimedia pageviews, Keenable recap pages for X, TikTok, Instagram, Facebook, and Threads, and YouTube `mostPopular` when a key is present. Run it from cron, or keep the simple scheduler open:
 
 ```bash
 python -m trendradar schedule --hour 6
@@ -87,36 +89,37 @@ The dashboard has Weekly, Monthly, and Yearly views, filters for platform, forma
 
 ## Apify post samples
 
-When `APIFY_TOKEN` and `APIFY_ENABLED=1` are set, a weekly job pulls a few public posts for the current top hashtags from TikTok, Instagram (feed + Reels), Facebook, and Threads. Only public Apify actors are used. There is no login and no cookie.
+When `APIFY_TOKEN` and `APIFY_ENABLED=1` are set, a weekly job pulls public Douyin video samples for the current top hot-list topics. Only public Apify actors are used. There is no login and no cookie. TikTok, Instagram, Facebook, and Threads collectors stay in the code but are **paused by default** (`apify.enable_other_platforms` in `config.json`, or `APIFY_ENABLE_OTHER_PLATFORMS=1` to turn them back on).
 
 ```bash
-APIFY_ENABLED=1 APIFY_TOPICS=3 APIFY_POSTS=6 python -m trendradar apify
+APIFY_ENABLED=1 python -m trendradar apify
 ```
 
-The daily job also runs this collector about once a week (`APIFY_INTERVAL_DAYS`, default 7). Each platform run sends `maxTotalChargeUsd`. A 402 or a credit error stops the rest of the platforms instead of retrying. On the published app, `GET /api/posts` only reads the latest weekly sample from Apify run ids. Paid collection is `POST /api/collect` with header `X-Admin-Token` matching the `ADMIN_TOKEN` app secret. That endpoint still uses the weekly interval and `APIFY_MAX_USD` cap.
+The daily job also runs this collector about once a week (`APIFY_INTERVAL_DAYS`, default 7). Each platform run sends `maxTotalChargeUsd`. Spend is taken from Apify run stats (`usageTotalUsd`), not the pre-run estimate. If remaining credit is below the next job's estimated cost, the run stops. On the published app, `GET /api/posts` only reads the latest weekly sample from Apify run ids. Paid collection is `POST /api/collect` with header `X-Admin-Token` matching the `ADMIN_TOKEN` app secret.
 
-Default actors:
+Default actor (Douyin first):
 
-- TikTok: `clockworks/tiktok-scraper`
-- Instagram: `apify/instagram-hashtag-scraper` (posts, then reels)
-- Facebook: `apify/facebook-hashtag-scraper`
-- Threads: `sourabhbgp/threads-scraper` (no official Threads actor)
+- Douyin: `logiover/douyin-scraper` — keyword search, no login. **$3.50 / 1,000 results** on the Apify Free plan (`logiover~douyin-scraper`).
+- TikTok: `clockworks/tiktok-scraper` (paused)
+- Instagram: `apify/instagram-hashtag-scraper` (paused)
+- Facebook: `apify/facebook-hashtag-scraper` (paused)
+- Threads: `sourabhbgp/threads-scraper` (paused)
 
-Posts land on the same record shape as everything else. Per topic and platform, engagement is compared with that account's baseline (likes-per-video, followers, or the topic median when the actor does not expose an account size). The sample is rebalanced to about 70% above-baseline posts and 30% below.
+`automly/douyin-scraper` is cheaper on paper (~$3.49/1k videos) but cannot search by keyword without login, so it is not used. `reportable_broth/douyin-scraper` needs a cookie and is skipped.
 
-### Cost on the $5/month free plan
+A weekly Douyin collect takes the top 10 hot topics and about 20 videos each (14 most-liked = top, 6 latest/low-engagement = underperformer). Fields kept: likes, comments, shares, saves, hashtags, duration, posted_at, author, url.
 
-A default weekly run (3 topics × about 6 posts × 4 platforms, plus a second Instagram pass for Reels) is roughly **$0.20–$0.40**:
+### Cost on a $10 Apify budget
 
-| Actor | Pricing used | 3 topics × 6 posts |
+Config defaults: `apify.budget_usd` = 10, `apify.weekly_max_usd` = 1.25 (about 8 weeks). Override with `APIFY_BUDGET_USD` and `APIFY_MAX_USD`.
+
+| Actor | Pricing used | 10 topics × 20 videos |
 | --- | --- | --- |
-| TikTok | $0.006 start + $0.0037 / result | ~$0.07 |
-| Instagram posts | $0.0026 / result | ~$0.05 |
-| Instagram reels | $0.0026 / result | ~$0.05 |
-| Facebook | $0.005 / post | ~$0.09 |
-| Threads | $0.002 / result | ~$0.04 |
+| Douyin `logiover/douyin-scraper` | $3.50 / 1,000 results | ~$0.70 |
+| Weekly cap | `weekly_max_usd` | $1.25 |
+| Eight weekly runs | at the cap | ~$10 |
 
-Four weekly runs stay around **$1–$1.60 / month**, well under $5. Keep `APIFY_MAX_USD` at `0.40` (or lower) so one bad run cannot spend the month. Skip video downloads and transcripts; those add-ons are the usual way this gets expensive.
+The hot list itself is free (60s API). Skip video downloads and transcripts; those add-ons are the usual way this gets expensive.
 
 ## Add a source adapter
 

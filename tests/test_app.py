@@ -12,6 +12,8 @@ def test_flask_entrypoint_serves_dashboard():
     meta = client.get("/data/meta.json")
     assert meta.status_code == 200
     assert meta.json["counts"]["observations"] > 0
+    assert "douyin" in meta.json["platforms"]
+    assert any(row["platform"] == "douyin" and row["country"] == "CN" for row in meta.json["coverage"])
     posts = client.get("/data/posts.json")
     assert posts.status_code == 200
     assert isinstance(posts.json, list)

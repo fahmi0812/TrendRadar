@@ -13,7 +13,7 @@ from datetime import date, datetime, timezone
 from pathlib import Path
 from statistics import median
 
-from trendradar.config import DB_PATH, PUBLIC_DIR
+from trendradar.config import DB_PATH, PUBLIC_DIR, apify_config
 from trendradar.http import USER_AGENT
 from trendradar.records import Record, normalize_topic, parse_count
 
@@ -24,6 +24,7 @@ ACTORS = {
     "instagram": "apify~instagram-hashtag-scraper",
     "facebook": "apify~facebook-hashtag-scraper",
     "threads": "sourabhbgp~threads-scraper",
+    "douyin": "logiover~douyin-scraper",
 }
 
 # Free-plan pay-per-event estimates used to cap a run before it starts.
@@ -32,10 +33,12 @@ COST = {
     "instagram": {"start": 0.0, "item": 0.0026},
     "facebook": {"start": 0.0, "item": 0.005},
     "threads": {"start": 0.0, "item": 0.002},
+    "douyin": {"start": 0.0, "item": 0.0035},
 }
 
 HASHTAG = re.compile(r"^[A-Za-z][A-Za-z0-9_]{1,40}$")
 TOKEN_OK = re.compile(r"[A-Za-z][A-Za-z0-9_]{2,40}")
+CJK = re.compile(r"[\u4e00-\u9fff]")
 PACKAGE_TOPICS = Path(__file__).with_name("apify_topics.json")
 FALLBACK_TOPICS = [
     {"topic": "christmas", "rank": 1, "platform": "tiktok"},
@@ -87,6 +90,27 @@ def _env_float(name: str, default: float) -> float:
         return default
 
 
+def _run_settings() -> dict:
+    cfg = apify_config()
+    enable_other = cfg["enable_other_platforms"] or _env("APIFY_ENABLE_OTHER_PLATFORMS") == "1"
+    if _env("APIFY_PLATFORMS"):
+        platforms = [name.strip() for name in _env("APIFY_PLATFORMS").split(",") if name.strip()]
+    elif enable_other:
+        platforms = ["douyin", "tiktok", "instagram", "facebook", "threads"]
+    else:
+        platforms = list(cfg["platforms"] or ["douyin"])
+    if not enable_other and not _env("APIFY_PLATFORMS"):
+        platforms = [name for name in platforms if name == "douyin"] or ["douyin"]
+    return {
+        "platforms": platforms,
+        "posts": max(3, _env_int("APIFY_POSTS", cfg["posts"])),
+        "topics": max(1, _env_int("APIFY_TOPICS", cfg["topics"])),
+        "weekly_max_usd": _env_float("APIFY_MAX_USD", cfg["weekly_max_usd"]),
+        "budget_usd": _env_float("APIFY_BUDGET_USD", cfg["budget_usd"]),
+        "enable_other": enable_other,
+    }
+
+
 def _num(*values) -> float:
     for value in values:
         if isinstance(value, bool):
@@ -122,7 +146,7 @@ def hashtag_from_topic(topic: str) -> str | None:
 def keyword_from_topic(topic: str) -> str | None:
     text = re.sub(r"[#]+", " ", topic or "").strip()
     text = re.sub(r"\s+", " ", text)
-    if 2 <= len(text) <= 60 and TOKEN_OK.search(text):
+    if 2 <= len(text) <= 80 and (TOKEN_OK.search(text) or CJK.search(text)):
         return text
     return None
 
@@ -146,6 +170,58 @@ def _format_from_ig(row: dict) -> str:
     if kind in {"image", "photo", "graphimage"}:
         return "photo"
     return "photo"
+
+
+def parse_douyin_item(row: dict, topic: str) -> dict | None:
+    kind = str(row.get("type") or row.get("mediaType") or "video").lower()
+    if kind in {"comment", "profile", "user", "trending", "summary"}:
+        return None
+    caption = row.get("desc") or row.get("text") or row.get("title") or ""
+    title = row.get("title") or ""
+    author = row.get("authorNickname") or row.get("authorUniqueId") or row.get("author") or ""
+    likes = _num(row.get("diggCount"), row.get("likes"), row.get("likeCount"))
+    comments = _num(row.get("commentCount"), row.get("comments"))
+    shares = _num(row.get("shareCount"), row.get("shares"))
+    saves = _num(row.get("collectCount"), row.get("saves"), row.get("favoriteCount"))
+    views = _num(row.get("playCount"), row.get("views"))
+    duration = _num(row.get("durationSec"), row.get("duration"), row.get("videoDuration"))
+    posted = row.get("createTime") or row.get("createdAt") or ""
+    url = row.get("url") or row.get("shareUrl") or ""
+    hashtags = row.get("hashtags") or []
+    if isinstance(hashtags, str):
+        hashtags = [part for part in re.split(r"[#\s]+", hashtags) if part]
+    elif isinstance(hashtags, list):
+        hashtags = [str(item.get("name") if isinstance(item, dict) else item).lstrip("#") for item in hashtags if item]
+    else:
+        hashtags = []
+    if not url and not caption:
+        return None
+    followers = _num(row.get("authorFollowers"), row.get("followers"))
+    hearts = _num(row.get("authorTotalLikes"))
+    videos = _num(row.get("authorVideoCount"), 1) or 1
+    baseline = hearts / videos if hearts else max(followers * 0.02, 1.0) if followers else None
+    engagement = likes + comments * 2 + shares + saves
+    matched = row.get("keyword") or topic
+    return {
+        "platform": "douyin",
+        "format": "short_video",
+        "topic": matched or topic,
+        "country": "CN",
+        "caption": caption,
+        "hook": hook_from_caption(title or caption),
+        "duration": duration or None,
+        "posted_at": posted,
+        "author": str(author).lstrip("@"),
+        "likes": likes,
+        "comments": comments,
+        "shares": shares,
+        "saves": saves,
+        "hashtags": hashtags,
+        "views": views,
+        "engagement": engagement,
+        "baseline": baseline,
+        "url": url,
+    }
 
 
 def parse_tiktok_item(row: dict, topic: str) -> dict | None:
@@ -312,6 +388,40 @@ def parse_threads_item(row: dict, topic: str) -> dict | None:
     }
 
 
+def label_douyin_samples(items: list[dict], top_n: int = 14, under_n: int = 6) -> list[dict]:
+    """14 most-liked = top, 6 latest/low-engagement = underperformer (~70/30)."""
+    groups: dict[str, list[dict]] = {}
+    for item in items:
+        groups.setdefault(normalize_topic(item["topic"]), []).append(item)
+    labeled = []
+    for group in groups.values():
+        liked = sorted(group, key=lambda item: (_num(item.get("likes")), item.get("engagement") or 0), reverse=True)
+        tops = liked[: min(top_n, max(len(liked) - 1, 1))] if len(liked) > 1 else liked
+        rest = [item for item in liked if item not in tops]
+        rest.sort(
+            key=lambda item: (
+                str(item.get("posted_at") or ""),
+                -(_num(item.get("engagement"))),
+            ),
+            reverse=True,
+        )
+        wanted_under = min(under_n, len(rest)) if rest else max(1, round(len(group) * 0.30)) if len(group) >= 3 else 0
+        unders = rest[:wanted_under]
+        under_ids = {id(item) for item in unders}
+        top_ids = {id(item) for item in tops}
+        if not under_ids and wanted_under and liked:
+            for item in liked[-wanted_under:]:
+                under_ids.add(id(item))
+                top_ids.discard(id(item))
+        for item in group:
+            item["is_top"] = id(item) in top_ids and id(item) not in under_ids
+            baseline = item.get("baseline") or 1.0
+            item["baseline"] = round(baseline, 2) if baseline else 1.0
+            item["vs_baseline"] = round(item["engagement"] / item["baseline"], 3) if item["baseline"] else 0.0
+        labeled.extend(group)
+    return labeled
+
+
 def label_samples(items: list[dict], under_share: float = 0.30) -> list[dict]:
     """Mark ~70% leaders and ~30% posts below the account baseline."""
     groups: dict[tuple[str, str], list[dict]] = {}
@@ -382,27 +492,27 @@ def _api_json(url: str, token: str, *, body=None, timeout: int = 60):
     return json.loads(raw.decode("utf-8"))
 
 
-def remaining_credits(token: str) -> float | None:
+def remaining_credits(token: str, budget_usd: float | None = None) -> float | None:
+    cap = budget_usd if budget_usd is not None else 10.0
     try:
         payload = _api_json("https://api.apify.com/v2/users/me/limits", token, timeout=20)
     except Exception as exc:
         print(f"  apify limits lookup skipped: {exc}", flush=True)
-        return None
+        return cap
     data = payload.get("data") or payload
     monthly = data.get("monthlyUsageUsd") or data.get("current") or {}
     limit = _num(
         data.get("monthlyUsageCreditsUsd"),
         _nested(data, "limits", "monthlyUsageUsd"),
-        5,
+        cap,
     )
     used = _num(
         monthly.get("afterTaxes") if isinstance(monthly, dict) else monthly,
         data.get("currentMonthlyUsageUsd"),
         0,
     )
-    if limit:
-        return max(0.0, float(limit) - float(used))
-    return None
+    remaining = max(0.0, float(limit) - float(used)) if limit else cap
+    return min(remaining, cap)
 
 
 def run_actor(actor_id: str, token: str, payload: dict, budget: Budget, estimate: float, timeout: int = 180) -> list:
@@ -454,7 +564,11 @@ def run_actor(actor_id: str, token: str, payload: dict, budget: Budget, estimate
     return items if isinstance(items, list) else []
 
 
-def pick_topics(rows: list[dict], limit: int) -> list[dict]:
+def pick_topics(rows: list[dict], limit: int, platform: str | None = None) -> list[dict]:
+    if platform:
+        preferred = [row for row in rows if (row.get("platform") or "") == platform]
+        if len(preferred) >= 3:
+            rows = preferred
     scored: dict[str, dict] = {}
     for row in rows:
         topic = (row.get("topic") or "").strip()
@@ -613,7 +727,9 @@ def _match_topic(raw: str, topics: list[dict]) -> str:
 
 def _to_records(items: list[dict], observed: str) -> list[Record]:
     records = []
-    labeled = label_samples(items)
+    douyin_items = [item for item in items if item.get("platform") == "douyin"]
+    other_items = [item for item in items if item.get("platform") != "douyin"]
+    labeled = label_samples(other_items) + label_douyin_samples(douyin_items)
     labeled.sort(key=lambda item: (item["platform"], item["topic"], 0 if item["is_top"] else 1, -item["engagement"]))
     ranks: dict[tuple[str, str], int] = {}
     for item in labeled:
@@ -625,7 +741,7 @@ def _to_records(items: list[dict], observed: str) -> list[Record]:
                 platform=item["platform"],
                 format=item["format"],
                 topic=item["topic"],
-                country="WW",
+                country=item.get("country") or ("CN" if item["platform"] == "douyin" else "WW"),
                 date=observed,
                 rank=ranks[key],
                 metrics={
@@ -638,6 +754,8 @@ def _to_records(items: list[dict], observed: str) -> list[Record]:
                     "likes": item.get("likes") or 0,
                     "comments": item.get("comments") or 0,
                     "shares": item.get("shares") or 0,
+                    "saves": item.get("saves") or 0,
+                    "hashtags": item.get("hashtags") or [],
                     "views": item.get("views") or 0,
                     "engagement": item.get("engagement") or 0,
                     "baseline": item.get("baseline") or 0,
@@ -675,6 +793,8 @@ def record_to_post(record: Record) -> dict:
         "likes": metrics.get("likes") or 0,
         "comments": metrics.get("comments") or 0,
         "shares": metrics.get("shares") or 0,
+        "saves": metrics.get("saves") or 0,
+        "hashtags": metrics.get("hashtags") or [],
         "views": metrics.get("views") or 0,
         "metrics": metrics,
     }
@@ -745,6 +865,26 @@ def build_jobs(topics: list[dict], posts: int, platforms: list[str]) -> list[dic
                 "parser": parse_threads_item,
             }
         )
+    if "douyin" in platforms:
+        dy_keywords = [item["keyword"] or item["topic"] for item in topics if item.get("keyword") or item.get("topic")]
+        if dy_keywords:
+            jobs.append(
+                {
+                    "platform": "douyin",
+                    "actor": ACTORS["douyin"],
+                    "payload": {
+                        "mode": "search",
+                        "keywords": dy_keywords,
+                        "maxItems": posts * len(dy_keywords),
+                        "maxItemsPerKeyword": posts,
+                        "searchTabs": "video",
+                        "includeAuthorProfiles": False,
+                        "expandRelatedKeywords": False,
+                    },
+                    "estimate": estimate_cost("douyin", posts * len(dy_keywords)),
+                    "parser": parse_douyin_item,
+                }
+            )
     return jobs
 
 
@@ -796,7 +936,7 @@ def _inputs_match(actual: dict, expected: dict) -> bool:
     for key in ("resultsType", "keywordSearch"):
         if key in expected and actual.get(key) != expected.get(key):
             return False
-    for key in ("hashtags", "keywordList", "searchQueries", "urls"):
+    for key in ("hashtags", "keywordList", "searchQueries", "urls", "keywords"):
         if key in expected and not _lists_equal(actual.get(key), expected.get(key)):
             return False
     return True
@@ -873,12 +1013,13 @@ def collect(mode: str, start: date, end: date) -> list[Record]:
         print("  apify skipped: last sample is still within APIFY_INTERVAL_DAYS", flush=True)
         return []
 
-    posts = max(3, _env_int("APIFY_POSTS", 6))
-    topic_limit = max(1, _env_int("APIFY_TOPICS", 3))
-    max_usd = _env_float("APIFY_MAX_USD", 0.40)
-    platforms = [name.strip() for name in _env("APIFY_PLATFORMS", "tiktok,instagram,facebook,threads").split(",") if name.strip()]
+    settings = _run_settings()
+    posts = settings["posts"]
+    topic_limit = settings["topics"]
+    max_usd = settings["weekly_max_usd"]
+    platforms = settings["platforms"]
     budget = Budget(max_usd)
-    remaining = remaining_credits(token)
+    remaining = remaining_credits(token, settings["budget_usd"])
     if remaining is not None:
         print(f"  apify remaining credits ~${remaining:.2f}", flush=True)
         if remaining < 0.05:
@@ -886,7 +1027,8 @@ def collect(mode: str, start: date, end: date) -> list[Record]:
             return []
         budget.max_usd = min(budget.max_usd, remaining)
 
-    topics = pick_topics(_load_topic_rows(), topic_limit)
+    focus = "douyin" if "douyin" in platforms else None
+    topics = pick_topics(_load_topic_rows(), topic_limit, platform=focus)
     if not topics:
         print("  apify skipped: no usable topics in the database", flush=True)
         return []
@@ -898,6 +1040,10 @@ def collect(mode: str, start: date, end: date) -> list[Record]:
     parsed: list[dict] = []
     try:
         for job in build_jobs(topics, posts, platforms):
+            leftover = remaining - budget.spent if remaining is not None else budget.max_usd - budget.spent
+            if leftover < job["estimate"]:
+                budget.stop("remaining credit below next-run cost")
+                break
             parsed.extend(_ingest(run_actor(job["actor"], token, job["payload"], budget, job["estimate"]), job["parser"], topics))
     except QuotaStop as exc:
         budget.stop(str(exc))
@@ -934,19 +1080,19 @@ def hosted_sample(start: bool = False) -> dict:
     static = _static_posts()
     if not token or not enabled:
         return {"status": "skipped", "posts": static, "detail": "Apify is off", "failures": [], "spent": 0}
-    posts_n = max(3, _env_int("APIFY_POSTS", 4))
-    topic_limit = max(1, _env_int("APIFY_TOPICS", 2))
-    max_usd = _env_float("APIFY_MAX_USD", 0.25)
-    platforms = [
-        name.strip()
-        for name in _env("APIFY_PLATFORMS", "tiktok,instagram,threads").split(",")
-        if name.strip()
-    ]
-    topics = pick_topics(_load_topic_rows(), topic_limit) or pick_topics(list(FALLBACK_TOPICS), topic_limit)
+    settings = _run_settings()
+    posts_n = settings["posts"]
+    topic_limit = settings["topics"]
+    max_usd = settings["weekly_max_usd"]
+    platforms = settings["platforms"]
+    focus = "douyin" if "douyin" in platforms else None
+    topics = pick_topics(_load_topic_rows(), topic_limit, platform=focus) or pick_topics(
+        list(FALLBACK_TOPICS), topic_limit, platform=focus
+    )
     if not topics:
         return {"status": "skipped", "posts": static, "detail": "no topics", "failures": [], "spent": 0}
     budget = Budget(max_usd)
-    remaining = remaining_credits(token)
+    remaining = remaining_credits(token, settings["budget_usd"])
     if remaining is not None and remaining < 0.05:
         return {"status": "quota", "posts": static, "detail": "monthly Apify credit is gone", "failures": [], "spent": 0}
     if remaining is not None:
@@ -960,13 +1106,6 @@ def hosted_sample(start: bool = False) -> dict:
     parsed: list[dict] = []
     running = False
     failures: list[dict] = []
-    if start:
-        failures.append(
-            {
-                "platform": "facebook",
-                "reason": "skipped this run to keep the serverless request under budget; hashtag actor is often under maintenance",
-            }
-        )
     pending: list[tuple[dict, dict]] = []
     spent = 0.0
 
@@ -992,6 +1131,11 @@ def hosted_sample(start: bool = False) -> dict:
                     continue
                 if not start:
                     continue
+                leftover = remaining - spent if remaining is not None else budget.max_usd - spent
+                if leftover < job["estimate"]:
+                    budget.stop("remaining credit below next-run cost")
+                    failures.append({"platform": job["platform"], "reason": "remaining credit below next-run cost"})
+                    break
                 started = _start_job(job, token, budget)
                 if started and started.get("id"):
                     pending.append((job, started))

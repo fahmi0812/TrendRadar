@@ -132,6 +132,8 @@ def collect(mode: str, start: date, end: date) -> list[Record]:
     # from a denser listing when density is week.
     records: list[Record] = []
     for country in countries():
+        if not country.get("trends24"):
+            continue
         page = _page_url(country["trends24"])
         stamps = _cdx_timestamps(page, start, end)
         recent_weeks = int(load_config().get("x_recent_weekly_weeks") or 0)

@@ -151,6 +151,8 @@ def collect(mode: str, start: date, end: date) -> list[Record]:
     urls = []
     url_meta = []
     for country in countries():
+        if not country.get("trends24"):
+            continue
         path = country["trends24"] + "/" if country["trends24"] else ""
         url = f"https://trends24.in/{path}"
         urls.append(url)

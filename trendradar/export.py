@@ -117,8 +117,8 @@ def export_dashboard(conn: sqlite3.Connection) -> None:
     payload_meta = {
         "generated_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
         "countries": countries(),
-        "platforms": ["tiktok", "instagram", "facebook", "threads", "x", "youtube", "google", "wikipedia"],
-        "formats": ["video", "text", "carousel", "photo"],
+        "platforms": ["tiktok", "instagram", "facebook", "threads", "x", "youtube", "google", "wikipedia", "douyin"],
+        "formats": ["video", "text", "carousel", "photo", "short_video"],
         "counts": counts,
         "coverage": coverage,
         "period_keys": {
@@ -158,6 +158,8 @@ def export_dashboard(conn: sqlite3.Connection) -> None:
         item["likes"] = metrics.get("likes") or 0
         item["comments"] = metrics.get("comments") or 0
         item["shares"] = metrics.get("shares") or 0
+        item["saves"] = metrics.get("saves") or 0
+        item["hashtags"] = metrics.get("hashtags") or []
         item["views"] = metrics.get("views") or 0
         item["topic_key"] = normalize_topic(item["topic"])
         posts.append(item)
@@ -167,20 +169,32 @@ def export_dashboard(conn: sqlite3.Connection) -> None:
     seen = set()
     for row in conn.execute(
         """
-        SELECT topic, MIN(rank) AS rank
+        SELECT topic, MIN(rank) AS rank, platform
         FROM observations
         WHERE source_name != 'apify' AND observed_on >= date('now', '-21 day')
         GROUP BY topic
-        ORDER BY rank ASC, COUNT(*) DESC
+        ORDER BY CASE WHEN platform = 'douyin' THEN 0 ELSE 1 END, rank ASC, COUNT(*) DESC
         LIMIT 80
         """
     ):
         topic = (row["topic"] or "").strip()
         key = topic.lower().lstrip("#")
-        if not key or " " in topic or key in seen or not key.replace("_", "").isalnum():
+        compact = key.replace("_", "").replace(" ", "")
+        has_cjk = any("\u4e00" <= ch <= "\u9fff" for ch in topic)
+        if not key or key in seen:
+            continue
+        if " " in topic and not has_cjk:
+            continue
+        if not compact.isalnum() and not has_cjk:
             continue
         seen.add(key)
-        seed.append({"topic": topic.lstrip("#"), "rank": row["rank"] or 1, "platform": "tiktok"})
+        seed.append(
+            {
+                "topic": topic.lstrip("#"),
+                "rank": row["rank"] or 1,
+                "platform": row["platform"] or "tiktok",
+            }
+        )
         if len(seed) >= 12:
             break
     if seed:

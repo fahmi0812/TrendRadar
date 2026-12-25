@@ -2,6 +2,7 @@
 
 from trendradar.adapters import (
     apify,
+    douyin,
     google_trends,
     keenable_live,
     keenable_timemachine,
@@ -24,5 +25,6 @@ ADAPTERS = [
     wikimedia,
     keenable_live,
     keenable_timemachine,
+    douyin,
     apify,
 ]

@@ -60,7 +60,9 @@ def collect(mode: str, start: date, end: date) -> list[Record]:
     records: list[Record] = []
     seen_projects = set()
     for country in countries():
-        project = country["wiki"]
+        project = country.get("wiki") or ""
+        if not project:
+            continue
         # Worldwide and English-speaking countries share en.wikipedia; store once per country
         # code so the country filter still works, but fetch each project/day once.
         for day in days:

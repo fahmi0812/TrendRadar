@@ -9,13 +9,13 @@ from collections import defaultdict
 from datetime import date
 from statistics import median
 
-SOCIAL = ("tiktok", "instagram", "facebook", "threads", "x", "youtube")
+SOCIAL = ("tiktok", "instagram", "facebook", "threads", "x", "youtube", "douyin")
 
 
 def raw_score(rank, metrics: dict) -> float:
     rank_part = 1.0 / max(int(rank or 50), 1)
     metric = 0.0
-    for key in ("views", "video_views", "tweets", "approx_traffic", "publish_count", "likes", "engagement"):
+    for key in ("views", "video_views", "tweets", "approx_traffic", "publish_count", "likes", "engagement", "hot_value"):
         value = metrics.get(key)
         if isinstance(value, (int, float)) and value > 0:
             metric = float(value)
@@ -157,7 +157,7 @@ def _rebuild_opportunities(conn: sqlite3.Connection) -> None:
         """
         SELECT period_type, period_key, topic_key, topic, country, platform, score
         FROM topic_periods
-        WHERE platform IN ('tiktok', 'instagram', 'facebook', 'threads', 'x', 'youtube')
+        WHERE platform IN ('tiktok', 'instagram', 'facebook', 'threads', 'x', 'youtube', 'douyin')
         """
     ).fetchall()
     grouped: dict[tuple, dict] = defaultdict(lambda: {"topic": "", "scores": {}})

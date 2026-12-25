@@ -6,6 +6,7 @@ from trendradar.adapters.apify import (
     hook_from_caption,
     keyword_from_topic,
     label_samples,
+    parse_douyin_item,
     parse_facebook_item,
     parse_instagram_item,
     parse_threads_item,
@@ -88,6 +89,22 @@ def test_parse_platform_rows():
     )
     assert threads["platform"] == "threads"
     assert threads["format"] == "text"
+
+    douyin = parse_douyin_item(
+        {
+            "desc": "短视频",
+            "url": "https://www.douyin.com/video/2",
+            "diggCount": 12,
+            "commentCount": 1,
+            "shareCount": 0,
+            "collectCount": 3,
+            "durationSec": 9,
+            "authorNickname": "a",
+        },
+        "短视频",
+    )
+    assert douyin["format"] == "short_video"
+    assert douyin["saves"] == 3
 
 
 def test_label_samples_keeps_about_thirty_percent_under():
