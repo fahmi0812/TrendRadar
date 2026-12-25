@@ -6,8 +6,9 @@ def test_flask_entrypoint_serves_dashboard():
     home = client.get("/")
     assert home.status_code == 200
     assert b"Trend Radar Global" in home.data
-    assert b"Pakai di AI agent kamu" in home.data
-    assert b"Never call POST /api/collect" in home.data
+    assert b"Pakai di AI agent kamu" not in home.data
+    assert b"Never call POST /api/collect" not in home.data
+    assert b"id=\"copyPrompt\"" not in home.data
     meta = client.get("/data/meta.json")
     assert meta.status_code == 200
     assert meta.json["counts"]["observations"] > 0

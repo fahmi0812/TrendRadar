@@ -366,19 +366,6 @@ function escapeHtml(value) {
     .replaceAll('"', "&quot;");
 }
 
-$("copyPrompt").addEventListener("click", async () => {
-  const text = $("aiPrompt").textContent;
-  try {
-    await navigator.clipboard.writeText(text);
-    $("copyPrompt").textContent = "Copied";
-  } catch (error) {
-    $("copyPrompt").textContent = "Copy failed";
-  }
-  setTimeout(() => {
-    $("copyPrompt").textContent = "Copy";
-  }, 1600);
-});
-
 document.querySelectorAll(".toggle button").forEach((button) => {
   button.addEventListener("click", () => {
     document.querySelectorAll(".toggle button").forEach((node) => node.classList.remove("active"));
