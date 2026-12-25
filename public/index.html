@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Trend Radar Global</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header class="top">
+    <div>
+      <p class="eyebrow">Fahmi Harun</p>
+      <h1>Trend Radar Global</h1>
+    </div>
+    <p class="stamp" id="stamp">Loading collected trends…</p>
+  </header>
+
+  <section class="controls" aria-label="Review controls">
+    <div class="toggle" role="tablist" aria-label="Review window">
+      <button type="button" data-period="week" class="active">Weekly</button>
+      <button type="button" data-period="month">Monthly</button>
+      <button type="button" data-period="year">Yearly</button>
+    </div>
+    <label>
+      Period
+      <select id="periodKey"></select>
+    </label>
+    <label>
+      Platform
+      <select id="platform">
+        <option value="">All platforms</option>
+      </select>
+    </label>
+    <label>
+      Format
+      <select id="format">
+        <option value="">All formats</option>
+        <option value="video">Video</option>
+        <option value="text">Text</option>
+        <option value="carousel">Carousel</option>
+        <option value="photo">Photo</option>
+      </select>
+    </label>
+    <label>
+      Country
+      <select id="country">
+        <option value="">All countries</option>
+      </select>
+    </label>
+  </section>
+
+  <main>
+    <section class="panel">
+      <div class="panel-head">
+        <h2>Topic movement</h2>
+        <p id="chartCaption">Pick a topic to see its score across the selected window.</p>
+      </div>
+      <svg id="chart" viewBox="0 0 640 220" role="img" aria-label="Topic movement chart"></svg>
+    </section>
+
+    <section class="split">
+      <div class="panel">
+        <div class="panel-head">
+          <h2>Topics</h2>
+          <p id="topicCount"></p>
+        </div>
+        <ol id="topics" class="topic-list"></ol>
+      </div>
+      <div class="panel">
+        <div class="panel-head">
+          <h2>Cross-platform opportunities</h2>
+          <p>Hot on one or two platforms, still quiet elsewhere.</p>
+        </div>
+        <ul id="opportunities" class="opp-list"></ul>
+      </div>
+    </section>
+
+    <section class="panel">
+      <div class="panel-head">
+        <h2>Top vs underperformer</h2>
+        <p>About 70% leaders and 30% weaker items from the same boards, so a miss is visible next to a hit.</p>
+      </div>
+      <div class="compare">
+        <div>
+          <h3>Top</h3>
+          <ul id="tops"></ul>
+        </div>
+        <div>
+          <h3>Underperformers</h3>
+          <ul id="unders"></ul>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script src="app.js"></script>
+</body>
+</html>

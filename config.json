@@ -1,0 +1,16 @@
+{
+  "countries": [
+    {"code": "US", "name": "United States", "trends24": "united-states", "wiki": "en.wikipedia", "google": "US"},
+    {"code": "GB", "name": "United Kingdom", "trends24": "united-kingdom", "wiki": "en.wikipedia", "google": "GB"},
+    {"code": "IN", "name": "India", "trends24": "india", "wiki": "en.wikipedia", "google": "IN"},
+    {"code": "ID", "name": "Indonesia", "trends24": "indonesia", "wiki": "id.wikipedia", "google": "ID"},
+    {"code": "BR", "name": "Brazil", "trends24": "brazil", "wiki": "pt.wikipedia", "google": "BR"},
+    {"code": "JP", "name": "Japan", "trends24": "japan", "wiki": "ja.wikipedia", "google": "JP"},
+    {"code": "WW", "name": "Worldwide", "trends24": "", "wiki": "en.wikipedia", "google": ""}
+  ],
+  "backfill_start": "2024-01-01",
+  "x_snapshot_density": "month",
+  "x_recent_weekly_weeks": 16,
+  "youtube_countries": ["US", "GB", "IN", "ID", "BR", "JP"],
+  "request_pause_seconds": 0.4
+}

@@ -1,0 +1,11 @@
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+data/cache/
+data/*.sqlite
+data/*.sqlite-wal
+data/*.sqlite-shm
+data/youtube.zip
+.env
+*.log

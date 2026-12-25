@@ -1,0 +1,262 @@
+const state = {
+  period: "week",
+  periodKey: "",
+  platform: "",
+  format: "",
+  country: "",
+  topicKey: "",
+  meta: null,
+  periods: [],
+  opportunities: [],
+  samples: [],
+};
+
+const $ = (id) => document.getElementById(id);
+
+async function load() {
+  const [meta, periods, opportunities, samples] = await Promise.all([
+    fetch("data/meta.json").then((r) => r.json()),
+    fetch("data/periods.json").then((r) => r.json()),
+    fetch("data/opportunities.json").then((r) => r.json()),
+    fetch("data/samples.json").then((r) => r.json()),
+  ]);
+  state.meta = meta;
+  state.periods = periods;
+  state.opportunities = opportunities;
+  state.samples = samples;
+  fillFilters();
+  render();
+}
+
+function fillFilters() {
+  const platform = $("platform");
+  state.meta.platforms.forEach((name) => {
+    const option = document.createElement("option");
+    option.value = name;
+    option.textContent = name;
+    platform.appendChild(option);
+  });
+  const country = $("country");
+  state.meta.countries.forEach((row) => {
+    const option = document.createElement("option");
+    option.value = row.code;
+    option.textContent = row.name;
+    country.appendChild(option);
+  });
+  $("stamp").textContent = `${state.meta.counts.observations || 0} observations · updated ${state.meta.generated_at}`;
+}
+
+function keysForPeriod() {
+  return state.meta.period_keys[state.period] || [];
+}
+
+function matches(row) {
+  if (row.period_type && row.period_type !== state.period) return false;
+  if (state.periodKey && row.period_key && row.period_key !== state.periodKey) return false;
+  if (state.platform && row.platform !== state.platform) return false;
+  if (state.format && row.format !== state.format) return false;
+  if (state.country && row.country !== state.country) return false;
+  return true;
+}
+
+function render() {
+  const keys = keysForPeriod();
+  const select = $("periodKey");
+  const previous = state.periodKey;
+  select.innerHTML = "";
+  keys.forEach((key) => {
+    const option = document.createElement("option");
+    option.value = key;
+    option.textContent = key;
+    select.appendChild(option);
+  });
+  state.periodKey = keys.includes(previous) ? previous : keys[keys.length - 1] || "";
+  select.value = state.periodKey;
+
+  const rows = state.periods.filter(matches);
+  const grouped = new Map();
+  rows.forEach((row) => {
+    const current = grouped.get(row.topic_key) || {
+      topic_key: row.topic_key,
+      topic: row.topic,
+      score: 0,
+      phase: row.phase,
+      platforms: new Set(),
+      countries: new Set(),
+    };
+    current.score += row.score;
+    current.platforms.add(row.platform);
+    current.countries.add(row.country);
+    if (row.score >= (current.best || 0)) {
+      current.best = row.score;
+      current.phase = row.phase;
+      current.topic = row.topic;
+    }
+    grouped.set(row.topic_key, current);
+  });
+  const topics = [...grouped.values()].sort((a, b) => b.score - a.score).slice(0, 40);
+  if (!state.topicKey || !topics.some((row) => row.topic_key === state.topicKey)) {
+    state.topicKey = topics[0] ? topics[0].topic_key : "";
+  }
+  $("topicCount").textContent = `${topics.length} topics in this view`;
+  const list = $("topics");
+  list.innerHTML = "";
+  topics.forEach((row, index) => {
+    const item = document.createElement("li");
+    const button = document.createElement("button");
+    button.type = "button";
+    button.innerHTML = `<strong>${index + 1}. ${escapeHtml(row.topic)}</strong>
+      <div class="meta">${[...row.platforms].join(", ")} · ${[...row.countries].join(", ")} · score ${row.score.toFixed(2)}</div>
+      <div class="phase ${row.phase}">${row.phase}</div>`;
+    button.addEventListener("click", () => {
+      state.topicKey = row.topic_key;
+      drawChart();
+    });
+    item.appendChild(button);
+    list.appendChild(item);
+  });
+
+  const opps = state.opportunities.filter((row) => {
+    if (row.period_type !== state.period || row.period_key !== state.periodKey) return false;
+    if (state.country && row.country !== state.country) return false;
+    if (state.platform && !row.hot_platforms.includes(state.platform) && !row.quiet_platforms.includes(state.platform)) return false;
+    return true;
+  }).slice(0, 12);
+  const oppList = $("opportunities");
+  oppList.innerHTML = "";
+  if (!opps.length) {
+    oppList.innerHTML = "<li class='meta'>No cross-platform gap in this slice.</li>";
+  }
+  opps.forEach((row) => {
+    const item = document.createElement("li");
+    item.innerHTML = `<strong>${escapeHtml(row.topic)}</strong>
+      <div class="meta">${row.country} · hot on ${row.hot_platforms.join(", ")}</div>
+      <div class="meta">quiet on ${row.quiet_platforms.join(", ")}</div>`;
+    oppList.appendChild(item);
+  });
+
+  renderSamples();
+  drawChart();
+}
+
+function renderSamples() {
+  const rows = state.samples.filter((row) => {
+    if (state.platform && row.platform !== state.platform) return false;
+    if (state.format && row.format !== state.format) return false;
+    if (state.country && row.country !== state.country) return false;
+    return true;
+  });
+  fillSampleList($("tops"), rows.filter((row) => row.is_top).slice(0, 8));
+  fillSampleList($("unders"), rows.filter((row) => !row.is_top).slice(0, 8));
+}
+
+function fillSampleList(node, rows) {
+  node.innerHTML = "";
+  if (!rows.length) {
+    node.innerHTML = "<li class='meta'>No rows for this filter.</li>";
+    return;
+  }
+  rows.forEach((row) => {
+    const item = document.createElement("li");
+    const title = row.metrics && row.metrics.title ? row.metrics.title : row.topic;
+    const safeUrl = row.source_url && /^https?:\/\//.test(row.source_url) ? row.source_url : "";
+    const link = safeUrl ? `<a href="${escapeHtml(safeUrl)}" target="_blank" rel="noopener">source</a>` : "";
+    item.innerHTML = `<strong>${escapeHtml(title)}</strong>
+      <div class="meta">${row.platform} · ${row.country} · ${row.observed_on} · rank ${row.rank ?? "–"} ${link}</div>`;
+    node.appendChild(item);
+  });
+}
+
+function drawChart() {
+  const svg = $("chart");
+  svg.innerHTML = "";
+  const seriesRows = state.periods.filter((row) => {
+    if (row.period_type !== state.period) return false;
+    if (row.topic_key !== state.topicKey) return false;
+    if (state.platform && row.platform !== state.platform) return false;
+    if (state.format && row.format !== state.format) return false;
+    if (state.country && row.country !== state.country) return false;
+    return true;
+  });
+  const byKey = new Map();
+  seriesRows.forEach((row) => {
+    byKey.set(row.period_key, (byKey.get(row.period_key) || 0) + row.score);
+  });
+  const points = keysForPeriod()
+    .map((key) => ({ key, score: byKey.get(key) || 0 }))
+    .filter((point) => point.score > 0);
+  const topic = seriesRows[0] ? seriesRows[0].topic : "No topic";
+  $("chartCaption").textContent = state.topicKey
+    ? `${topic} across ${state.period} windows`
+    : "Pick a topic to see its score across the selected window.";
+  if (!points.length) return;
+
+  const width = 640;
+  const height = 220;
+  const pad = 28;
+  const max = Math.max(...points.map((point) => point.score), 1);
+  const coords = points.map((point, index) => {
+    const x = pad + (index * (width - pad * 2)) / Math.max(points.length - 1, 1);
+    const y = height - pad - (point.score / max) * (height - pad * 2);
+    return { ...point, x, y };
+  });
+  const path = coords.map((point, index) => `${index ? "L" : "M"}${point.x},${point.y}`).join(" ");
+  const line = document.createElementNS("http://www.w3.org/2000/svg", "path");
+  line.setAttribute("d", path);
+  line.setAttribute("fill", "none");
+  line.setAttribute("stroke", "#b8431f");
+  line.setAttribute("stroke-width", "3");
+  svg.appendChild(line);
+  coords.forEach((point) => {
+    const dot = document.createElementNS("http://www.w3.org/2000/svg", "circle");
+    dot.setAttribute("cx", point.x);
+    dot.setAttribute("cy", point.y);
+    dot.setAttribute("r", point.key === state.periodKey ? 5 : 3);
+    dot.setAttribute("fill", "#1d1914");
+    svg.appendChild(dot);
+  });
+  [coords[0], coords[coords.length - 1]].forEach((point) => {
+    if (!point) return;
+    const label = document.createElementNS("http://www.w3.org/2000/svg", "text");
+    label.setAttribute("x", point.x);
+    label.setAttribute("y", height - 8);
+    label.setAttribute("text-anchor", "middle");
+    label.setAttribute("font-size", "11");
+    label.setAttribute("fill", "#6d6458");
+    label.textContent = point.key;
+    svg.appendChild(label);
+  });
+}
+
+function escapeHtml(value) {
+  return String(value)
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;");
+}
+
+document.querySelectorAll(".toggle button").forEach((button) => {
+  button.addEventListener("click", () => {
+    document.querySelectorAll(".toggle button").forEach((node) => node.classList.remove("active"));
+    button.classList.add("active");
+    state.period = button.dataset.period;
+    state.periodKey = "";
+    render();
+  });
+});
+$("periodKey").addEventListener("change", (event) => {
+  state.periodKey = event.target.value;
+  render();
+});
+["platform", "format", "country"].forEach((id) => {
+  $(id).addEventListener("change", (event) => {
+    state[id] = event.target.value;
+    render();
+  });
+});
+
+load().catch((error) => {
+  $("stamp").textContent = "Could not load dashboard data. Run backfill, then export.";
+  console.error(error);
+});
