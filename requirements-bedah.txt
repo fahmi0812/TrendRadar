@@ -1,0 +1,8 @@
+# Extra deps for `python -m trendradar videos` and `python -m trendradar bedah`.
+# The hosted web app does not install this file.
+yt-dlp>=2024.12.13
+faster-whisper>=1.1.0
+pillow>=10.4.0
+
+# System packages (Debian/Ubuntu):
+#   sudo apt-get install -y ffmpeg tesseract-ocr tesseract-ocr-jpn tesseract-ocr-kor tesseract-ocr-ind

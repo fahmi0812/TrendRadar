@@ -1,4 +1,4 @@
-"""Command line: backfill, daily, schedule, serve, export."""
+"""Command line: backfill, daily, schedule, serve, export, videos, bedah, formulas."""
 
 from __future__ import annotations
 
@@ -31,6 +31,21 @@ def main() -> None:
     sub.add_parser("export", help="Rewrite public/data from the current database")
     sub.add_parser("apify", help="Collect a small public post sample via Apify")
 
+    videos = sub.add_parser("videos", help="Download a short-video library for bedah")
+    videos.add_argument("--out", required=True, help="Library directory")
+    videos.add_argument("--markets", default="JP,KR,ID,US")
+    videos.add_argument("--top", type=int, default=50)
+    videos.add_argument("--under", type=int, default=30)
+    videos.add_argument("--links-csv", default=None, help="User-provided Instagram/X (etc) URL list")
+
+    bedah_cmd = sub.add_parser("bedah", help="Layer-1 metrics, sheets, and report.json")
+    bedah_cmd.add_argument("--library", required=True)
+
+    formulas = sub.add_parser("formulas", help="Validate or publish formulas.json")
+    form_sub = formulas.add_subparsers(dest="formulas_cmd", required=True)
+    form_sub.add_parser("validate").add_argument("file")
+    form_sub.add_parser("publish").add_argument("file")
+
     args = parser.parse_args()
     if args.command == "backfill":
         cfg = load_config()
@@ -57,6 +72,30 @@ def main() -> None:
         os.environ["APIFY_FORCE"] = "1"
         result = run_apify()
         print(result["detail"])
+    elif args.command == "videos":
+        from trendradar.bedah.collect import collect_library
+
+        markets = [code.strip().upper() for code in args.markets.split(",") if code.strip()]
+        result = collect_library(
+            args.out,
+            markets,
+            top_n=args.top,
+            under_n=args.under,
+            links_csv=args.links_csv,
+        )
+        print(f"videos ok={result['ok']} failed={result['failed']} jobs={result['jobs']}")
+    elif args.command == "bedah":
+        from trendradar.bedah.analyze import run_bedah
+
+        run_bedah(args.library)
+    elif args.command == "formulas":
+        from trendradar.bedah.formulas import publish_formulas, validate_formulas
+
+        if args.formulas_cmd == "validate":
+            payload = validate_formulas(args.file)
+            print(f"ok formulas={len(payload['formulas'])} findings={len(payload['findings'])}")
+        else:
+            publish_formulas(args.file)
 
 
 def _schedule(hour: int) -> None:
