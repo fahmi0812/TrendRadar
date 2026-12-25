@@ -15,3 +15,12 @@ def test_flask_entrypoint_serves_dashboard():
     api = client.get("/api/posts")
     assert api.status_code == 200
     assert api.json["status"] in {"skipped", "ready", "running", "empty", "quota", "error"}
+    assert api.json["status"] != "running"
+
+
+def test_collect_requires_admin_token():
+    client = app.test_client()
+    denied = client.post("/api/collect")
+    assert denied.status_code == 401
+    wrong = client.post("/api/collect", headers={"X-Admin-Token": "nope"})
+    assert wrong.status_code == 401

@@ -72,7 +72,7 @@ When `APIFY_TOKEN` and `APIFY_ENABLED=1` are set, a weekly job pulls a few publi
 APIFY_ENABLED=1 APIFY_TOPICS=3 APIFY_POSTS=6 python -m trendradar apify
 ```
 
-The daily job also runs this collector about once a week (`APIFY_INTERVAL_DAYS`, default 7). Each platform run sends `maxTotalChargeUsd`. A 402 or a credit error stops the rest of the platforms instead of retrying. On the published app, `GET /api/posts` harvests the latest weekly sample from Apify run ids. If none exists this week it starts the actors in that request, waits briefly, then returns. Later GETs only read. Existing runs plus `maxTotalChargeUsd` stop a public visitor from draining the $5 free tier.
+The daily job also runs this collector about once a week (`APIFY_INTERVAL_DAYS`, default 7). Each platform run sends `maxTotalChargeUsd`. A 402 or a credit error stops the rest of the platforms instead of retrying. On the published app, `GET /api/posts` only reads the latest weekly sample from Apify run ids. Paid collection is `POST /api/collect` with header `X-Admin-Token` matching the `ADMIN_TOKEN` app secret. That endpoint still uses the weekly interval and `APIFY_MAX_USD` cap.
 
 Default actors:
 

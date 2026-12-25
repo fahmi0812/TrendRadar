@@ -2,7 +2,10 @@
 
 from __future__ import annotations
 
-from flask import Flask, jsonify, send_from_directory
+import hmac
+import os
+
+from flask import Flask, jsonify, request, send_from_directory
 
 from trendradar.config import PUBLIC_DIR
 
@@ -16,28 +19,56 @@ def create_app() -> Flask:
 
     @app.get("/api/posts")
     def api_posts():
-        # Harvest last Apify datasets. If this week has none, start actors in this
-        # request and wait briefly. Existing runs plus maxTotalChargeUsd cap repeats.
+        from trendradar.adapters.apify import hosted_sample
+
+        try:
+            result = hosted_sample(start=False)
+        except Exception:
+            result = {
+                "status": "error",
+                "posts": [],
+                "detail": "Could not load post samples.",
+                "failures": [],
+                "spent": 0,
+            }
+        response = jsonify(result)
+        response.headers["Cache-Control"] = "no-store"
+        return response
+
+    @app.post("/api/collect")
+    def api_collect():
+        if not _admin_token_ok(request.headers.get("X-Admin-Token", "")):
+            return jsonify({"status": "error", "detail": "unauthorized", "posts": [], "failures": []}), 401
         from trendradar.adapters.apify import hosted_sample
 
         try:
             result = hosted_sample(start=True)
-            response = jsonify(result)
-            response.headers["Cache-Control"] = "no-store"
-            return response
-        except Exception as exc:
-            return jsonify(
-                {
-                    "status": "error",
-                    "posts": [],
-                    "detail": str(exc)[:300],
-                    "failures": [{"platform": "*", "reason": str(exc)[:240]}],
-                    "spent": 0,
-                }
-            )
+        except Exception:
+            result = {
+                "status": "error",
+                "posts": [],
+                "detail": "Collect failed.",
+                "failures": [],
+                "spent": 0,
+            }
+        response = jsonify(result)
+        response.headers["Cache-Control"] = "no-store"
+        return response
 
     @app.get("/<path:filename>")
     def assets(filename: str):
         return send_from_directory(PUBLIC_DIR, filename)
 
     return app
+
+
+def _admin_token_ok(provided: str) -> bool:
+    expected = os.environ.get("ADMIN_TOKEN", "")
+    if not expected or not provided:
+        return False
+    left = provided.encode("utf-8")
+    right = expected.encode("utf-8")
+    if len(left) != len(right):
+        hmac.compare_digest(right, right)
+        return False
+    return hmac.compare_digest(left, right)

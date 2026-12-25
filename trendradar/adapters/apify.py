@@ -959,7 +959,14 @@ def hosted_sample(start: bool = False) -> dict:
     ]
     parsed: list[dict] = []
     running = False
-    failures: list[dict] = [{"platform": "facebook", "reason": "skipped this run to keep the serverless request under budget; hashtag actor is often under maintenance"}]
+    failures: list[dict] = []
+    if start:
+        failures.append(
+            {
+                "platform": "facebook",
+                "reason": "skipped this run to keep the serverless request under budget; hashtag actor is often under maintenance",
+            }
+        )
     pending: list[tuple[dict, dict]] = []
     spent = 0.0
 
