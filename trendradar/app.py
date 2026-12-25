@@ -24,8 +24,18 @@ def create_app() -> Flask:
         # Public GET only reads the weekly sample. It never starts a paid Apify run.
         from trendradar.adapters.apify import hosted_sample
 
-        _schedule_weekly_sample()
-        return jsonify(hosted_sample(start=False))
+        try:
+            _schedule_weekly_sample()
+            return jsonify(hosted_sample(start=False))
+        except Exception as exc:
+            return jsonify(
+                {
+                    "status": "error",
+                    "posts": [],
+                    "detail": str(exc)[:300],
+                    "failures": [{"platform": "*", "reason": str(exc)[:240]}],
+                }
+            )
 
     @app.get("/<path:filename>")
     def assets(filename: str):

@@ -148,8 +148,6 @@ def test_load_topics_uses_deployed_samples_without_db(monkeypatch, tmp_path):
     )
     monkeypatch.setattr(apify_mod, "DB_PATH", tmp_path / "missing.sqlite")
     monkeypatch.setattr(apify_mod, "PUBLIC_DIR", tmp_path)
-    monkeypatch.setattr(apify_mod, "DEPLOYED_SAMPLES_URL", "")
-    monkeypatch.setattr(apify_mod, "DEPLOYED_PERIODS_URL", "")
     rows = apify_mod._load_topic_rows()
     topics = {row["topic"] for row in rows}
     assert "#HolidayMagic" in topics
@@ -161,8 +159,6 @@ def test_load_topics_uses_package_seed_without_db(monkeypatch, tmp_path):
 
     monkeypatch.setattr(apify_mod, "DB_PATH", tmp_path / "missing.sqlite")
     monkeypatch.setattr(apify_mod, "PUBLIC_DIR", tmp_path)
-    monkeypatch.setattr(apify_mod, "DEPLOYED_SAMPLES_URL", "")
-    monkeypatch.setattr(apify_mod, "DEPLOYED_PERIODS_URL", "")
     rows = apify_mod._load_topic_rows()
     assert any("christmas" in (row.get("topic") or "").lower() for row in rows)
 

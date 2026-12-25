@@ -42,9 +42,6 @@ FALLBACK_TOPICS = [
     {"topic": "HolidayMagic", "rank": 2, "platform": "instagram"},
     {"topic": "whatsapp", "rank": 3, "platform": "threads"},
 ]
-# Public dashboard JSON on the live host. Used when SQLite and local files are absent.
-DEPLOYED_SAMPLES_URL = "https://trend-radar-8cc6.apps.grok.bot/data/samples.json"
-DEPLOYED_PERIODS_URL = "https://trend-radar-8cc6.apps.grok.bot/data/periods.json"
 
 
 class QuotaStop(RuntimeError):
@@ -518,19 +515,6 @@ def _read_json_list(path: Path) -> list[dict]:
         return []
 
 
-def _fetch_json_list(url: str) -> list[dict]:
-    if not url:
-        return []
-    try:
-        request = urllib.request.Request(url, headers={"User-Agent": USER_AGENT, "Accept": "application/json"})
-        with urllib.request.urlopen(request, timeout=20) as response:
-            payload = json.loads(response.read().decode("utf-8"))
-    except Exception as exc:
-        print(f"  apify deployed JSON skipped {url}: {exc}", flush=True)
-        return []
-    return _rows_from_payload(payload)
-
-
 def _load_topic_rows() -> list[dict]:
     """Prefer deployed dashboard JSON; SQLite is local-only and missing on the host."""
     rows = []
@@ -558,23 +542,27 @@ def _load_topic_rows() -> list[dict]:
             rows = []
     if len(rows) >= 20:
         return rows
-    for path in (
+    search_paths = [
         PUBLIC_DIR / "data" / "samples.json",
         PUBLIC_DIR / "data" / "periods.json",
         Path.cwd() / "public" / "data" / "samples.json",
         Path.cwd() / "public" / "data" / "periods.json",
+        Path("/var/task/public/data/samples.json"),
+        Path("/var/task/public/data/periods.json"),
         PACKAGE_TOPICS,
-    ):
-        extra = _read_json_list(path)
+    ]
+    try:
+        from importlib.resources import files
+
+        packaged = files("trendradar").joinpath("apify_topics.json")
+        search_paths.append(Path(str(packaged)))
+    except Exception:
+        pass
+    for path in search_paths:
+        extra = _read_json_list(Path(path))
         if extra:
             rows.extend(extra)
             break
-    if len(rows) < 8:
-        for url in (DEPLOYED_SAMPLES_URL, DEPLOYED_PERIODS_URL):
-            extra = _fetch_json_list(url)
-            if extra:
-                rows.extend(extra)
-                break
     return rows or list(FALLBACK_TOPICS)
 
 
