@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "generated_at": "2026-12-25T09:43:02Z",
+  "generated_at": "2026-12-25T18:34:38Z",
   "source_page": "https://cursor.com/canvas/store-86c440cc-1c7b-4bdd-9d16-c83fca200e50/286d14ea-4d71-4976-8d57-62c9168e9bd9",
   "sample": {
     "videos": 569,
@@ -9,131 +9,126 @@
   "findings": [
     {
       "id": "K01",
-      "text": "gerak di detik 0 itu harga mati: 100% (40/40) sampel visual YT Top punya gerak di 0,2s, dibanding cuma 40% (8/20) di YT Under. di JP+KR Under (n=10), 0/10 bergerak — semuanya slideshow AI / template Canva statis yang mati di 1–87 views.",
+      "text": "SFX desain itu bumbu, bukan mesin viral: dari 569 video cuma 211 (37%) yang punya minimal 1 event SFX, dan median SFX/detik = 0 di hampir semua grup. di YT JP Top 34% video (17/50) punya SFX vs 40% (12/30) di Under; KR Top 38% (19/50) vs Under 43% (13/30). di lomba X JP, finalis justru lebih hemat SFX: 32% (7/22) vs 75% (15/20) di non-finalis terbawah.",
       "evidence": [
         {
-          "metric": "gerak di 0,2s YT Top visual sample",
-          "value": "100% (40/40)",
-          "n": 40
+          "metric": "video dengan >=1 event SFX, seluruh sampel",
+          "value": "37% (211/569)",
+          "n": 569
         },
         {
-          "metric": "gerak di 0,2s YT Under visual sample",
-          "value": "40% (8/20)",
-          "n": 20
+          "metric": "video dengan >=1 SFX YT JP Top vs Under",
+          "value": "34% (17/50) vs 40% (12/30)",
+          "n": 80
         },
         {
-          "metric": "gerak di 0,2s JP+KR Under visual sample",
-          "value": "0% (0/10)",
-          "n": 10
+          "metric": "video dengan >=1 SFX YT KR Top vs Under",
+          "value": "38% (19/50) vs 43% (13/30)",
+          "n": 80
+        },
+        {
+          "metric": "video dengan >=1 SFX X JP finalis vs non-finalis terbawah",
+          "value": "32% (7/22) vs 75% (15/20)",
+          "n": 42
         }
       ]
     },
     {
       "id": "K02",
-      "text": "pacing 2025–2026 makin rapat di pasar JP & KR: dibanding video evergreen <=2024 (n=30), YT JP+KR Top 2025–26 (n=70) memangkas cut pertama dari 3,40s jadi 2,17s, menaikkan shot dari 5 jadi 7, dan % cut <=3s melonjak 33,3% -> 47,1%.",
+      "text": "kalau ada SFX di video JP Top, yang paling sering bunyi 'ding'/lonceng: bell_chime 53% (36/68) event SFX YT JP Top, ada di 7/50 video; di JP Under cuma 29% (8/28). KR Top lebih didominasi kategori 'other' (suara hewan, kendaraan, dll) 65% (50/77). SFX khas editor seperti whoosh (8), glitch (7), dan bass drop (3) sangat jarang dari total 781 event.",
       "evidence": [
         {
-          "metric": "cut pertama YT JP+KR Top lama (<=2024)",
-          "value": "3,40s",
+          "metric": "porsi bell_chime dari event SFX YT JP Top",
+          "value": "53% (36/68)",
+          "n": 50
+        },
+        {
+          "metric": "porsi bell_chime dari event SFX YT JP Under",
+          "value": "29% (8/28)",
           "n": 30
         },
         {
-          "metric": "cut pertama YT JP+KR Top baru (2025–26)",
-          "value": "2,17s",
-          "n": 70
+          "metric": "porsi 'other' dari event SFX YT KR Top",
+          "value": "65% (50/77)",
+          "n": 50
         },
         {
-          "metric": "median shot YT JP+KR Top lama vs baru",
-          "value": "5 -> 7",
-          "n": 70
-        },
-        {
-          "metric": "cut <=3s YT JP+KR Top lama vs baru",
-          "value": "33,3% -> 47,1%",
-          "n": 70
+          "metric": "event whoosh / glitch / bass drop seluruh sampel",
+          "value": "8 / 7 / 3 dari 781",
+          "n": 569
         }
       ]
     },
     {
       "id": "K03",
-      "text": "visual + musik/SFX menang lintas bahasa, narasi panjang justru numpuk di Under: di YT 4 negara, audio musik/SFX tanpa narasi jauh lebih tinggi di Top (36,0% vs 21,7% Under), sementara Under didominasi suara narasi (73,3% vs 57,0% Top; ID Under tembus 93,3%). di IG Reels (n=96), 65,6% pakai musik/SFX tanpa suara dan 64% (16/25) Top 25 nol teks.",
+      "text": "cut on beat ternyata nggak jadi pembeda: dari 12.309 cut halus di 489 video, 32,3% jatuh ±80 ms dari beat, sementara cut yang ditaruh acak sudah kena ~30,4% (lift 1,06x). cuma 6% video (28/489) yang beat-sync-nya signifikan di atas acak. YT JP Top sedikit di atas acak (34,6% vs 31,4%, lift 1,10x) dan JP Under sedikit di bawah (29,1% vs 30,8%, lift 0,95x), tapi KR Under (lift 1,22x) malah lebih tinggi dari KR Top (1,09x).",
       "evidence": [
         {
-          "metric": "musik/SFX tanpa narasi YT 4 negara Top",
-          "value": "36,0%",
-          "n": 200
+          "metric": "beat-sync ±80ms pooled vs baseline cut acak, 489 video",
+          "value": "32,3% vs 30,4% (lift 1,06x)",
+          "n": 489
         },
         {
-          "metric": "musik/SFX tanpa narasi YT 4 negara Under",
-          "value": "21,7%",
-          "n": 120
+          "metric": "video dengan beat-sync signifikan di atas acak (p<0,05)",
+          "value": "6% (28/489)",
+          "n": 489
         },
         {
-          "metric": "narasi suara YT 4 negara Top vs Under",
-          "value": "57,0% vs 73,3%",
-          "n": 200
+          "metric": "lift beat-sync YT JP Top vs JP Under",
+          "value": "1,10x vs 0,95x",
+          "n": 70
         },
         {
-          "metric": "narasi suara ID Under",
-          "value": "93,3%",
-          "n": 30
-        },
-        {
-          "metric": "musik/SFX tanpa suara IG Reels",
-          "value": "65,6%",
-          "n": 96
-        },
-        {
-          "metric": "IG Top 25 nol teks",
-          "value": "64% (16/25)",
-          "n": 25
+          "metric": "lift beat-sync YT KR Top vs KR Under",
+          "value": "1,09x vs 1,22x",
+          "n": 71
         }
       ]
     },
     {
       "id": "K04",
-      "text": "durasi optimal beda pasar: JP & KR lebih sabar untuk cerita/skit (median Top 36,2s & 31,1s), sedangkan ID & US jauh lebih padat (17,5s & 18,1s), dan IG swipe file paling ringkas (15,0s).",
+      "text": "yang classy di JP/KR itu kamera yang sudah bergerak/zoom di 3 detik pertama, bukan banyak SFX: zoom/push-in mulai <3s ada di 84% (42/50) YT JP Top vs 60% (18/30) JP Under, dan 92% (46/50) KR Top vs 80% (24/30) KR Under. video JP+KR Under yang sama sekali tanpa zoom maupun shake: 4/30 dan 4/30, sedangkan JP Top 0/50.",
       "evidence": [
         {
-          "metric": "median durasi YT JP Top",
-          "value": "36,2s",
-          "n": 50
+          "metric": "zoom/push-in mulai <3s YT JP Top vs Under",
+          "value": "84% (42/50) vs 60% (18/30)",
+          "n": 80
         },
         {
-          "metric": "median durasi YT KR Top",
-          "value": "31,1s",
-          "n": 50
+          "metric": "zoom/push-in mulai <3s YT KR Top vs Under",
+          "value": "92% (46/50) vs 80% (24/30)",
+          "n": 80
         },
         {
-          "metric": "median durasi YT ID Top",
-          "value": "17,5s",
-          "n": 50
-        },
-        {
-          "metric": "median durasi YT US Top",
-          "value": "18,1s",
-          "n": 50
-        },
-        {
-          "metric": "median durasi IG Reels swipe file",
-          "value": "15,0s",
-          "n": 96
+          "metric": "tanpa zoom maupun shake sepanjang video YT JP Under / KR Under / JP Top",
+          "value": "4/30 / 4/30 / 0/50",
+          "n": 110
         }
       ]
     },
     {
       "id": "K05",
-      "text": "teks di 3 detik pertama bukan soal banyak-banyakan: OCR menunjukkan YT Under justru lebih sering penuh teks di 3s pertama (37,5% vs 28,5% Top). di Top JP/KR, teks yang menang cuma 1 baris banner atas / emoji progress bar, bukan wall-of-text.",
+      "text": "di lomba AI JP (X #AIWINTERMAGIC) finalis beda jauh soal gerak visual: median kepadatan VFX 115,9 event/menit vs 46,2 di non-finalis terbawah; 7/20 non-finalis terbawah di bawah 30 event/menit, finalis 0/22. shake di 3 detik pertama: finalis 86% (19/22) vs terbawah 30% (6/20). soal lagu, AudD cuma sempat menjawab 293/569 video sebelum kuota habis; 146 cocok (50%), dan 16 di antaranya kena satu lagu yang sama (Aphex Twin 'QKThr') di video kompilasi ranking yang tidak berhubungan, jadi hasil AudD rawan salah.",
       "evidence": [
         {
-          "metric": "OCR teks di 3s pertama YT 4 negara Top",
-          "value": "28,5%",
-          "n": 200
+          "metric": "median kepadatan VFX X JP finalis vs non-finalis terbawah",
+          "value": "115,9 vs 46,2 event/menit",
+          "n": 42
         },
         {
-          "metric": "OCR teks di 3s pertama YT 4 negara Under",
-          "value": "37,5%",
-          "n": 120
+          "metric": "VFX <30 event/menit finalis vs non-finalis terbawah",
+          "value": "0/22 vs 7/20",
+          "n": 42
+        },
+        {
+          "metric": "shake mulai <3s finalis vs non-finalis terbawah",
+          "value": "86% (19/22) vs 30% (6/20)",
+          "n": 42
+        },
+        {
+          "metric": "AudD cocok / terjawab / error kuota",
+          "value": "146 / 293 / 274",
+          "n": 569
         }
       ]
     }
@@ -188,6 +183,11 @@
           "metric": "durasi / shot / cut pertama resep ekstrem",
           "value": "58s / 29 shot / 1,69s",
           "n": 1
+        },
+        {
+          "metric": "median SFX/detik & beat-sync ±80ms contoh F01 (audio_vfx)",
+          "value": "0.165 SFX/detik / 32.26%",
+          "n": 3
         }
       ],
       "examples": [
@@ -207,7 +207,16 @@
           "likes": 40500000
         }
       ],
-      "ai_production": "upgrade ke AI hyper-craft: mulai dari render hasil akhir (diorama miniatur, makanan fantasi, atau produk mustahil), cut ke bahan mentah, lalu 6–8 clip image-to-video proses perakitan dengan foley ASMR."
+      "ai_production": "upgrade ke AI hyper-craft: mulai dari render hasil akhir (diorama miniatur, makanan fantasi, atau produk mustahil), cut ke bahan mentah, lalu 6–8 clip image-to-video proses perakitan dengan foley ASMR.",
+      "sfx_per_sec": 0.165,
+      "beat_sync_pct": 32.26,
+      "vfx_patterns": [
+        "zoom/push-in 39% (86 event)",
+        "shake 37% (82 event)",
+        "speed ramp 19% (41 event)",
+        "color shift 5% (10 event)"
+      ],
+      "sound_design": "contohnya jarang SFX tapi ada aksen: median 0,165 SFX/detik, bell/chime 10 dari 13 event SFX, 3 event di 3 detik pertama pada bento timelapse. beat-sync median 32,3% (sekitar baseline acak ~30%). kamera didominasi zoom/push-in + shake close-up tangan. [median dari 3 video contoh formula ini]"
     },
     {
       "id": "F02",
@@ -263,6 +272,11 @@
           "metric": "YT Top visual sample tanpa teks",
           "value": "17/40",
           "n": 40
+        },
+        {
+          "metric": "median SFX/detik & beat-sync ±80ms contoh F02 (audio_vfx)",
+          "value": "0.909 SFX/detik / 0.0%",
+          "n": 3
         }
       ],
       "examples": [
@@ -282,7 +296,16 @@
           "likes": null
         }
       ],
-      "ai_production": "upgrade pakai AI video: bikin 2 shot kontras ekstrem (ekspresi panik vs deadpan) dengan karakter kucing/hewan konsisten. jaga durasi 8–14s biar completion rate >100%."
+      "ai_production": "upgrade pakai AI video: bikin 2 shot kontras ekstrem (ekspresi panik vs deadpan) dengan karakter kucing/hewan konsisten. jaga durasi 8–14s biar completion rate >100%.",
+      "sfx_per_sec": 0.909,
+      "beat_sync_pct": 0.0,
+      "vfx_patterns": [
+        "zoom/push-in 38% (11 event)",
+        "speed ramp 34% (10 event)",
+        "shake 21% (6 event)",
+        "color shift 7% (2 event)"
+      ],
+      "sound_design": "loop hewan pendek mengandalkan suara hewan itu sendiri: median 0,909 SFX/detik, semua 12 event masuk kategori 'other' (suara hewan), 3 hit di 3 detik pertama pada 2 loop 4-5 detik. hampir tanpa cut, jadi beat-sync 0% — jangan dipaksa cut on beat. [median dari 3 video contoh formula ini]"
     },
     {
       "id": "F03",
@@ -331,6 +354,11 @@
           "metric": "views chocolate ASMR KR 2024",
           "value": "17,5M",
           "n": 1
+        },
+        {
+          "metric": "median SFX/detik & beat-sync ±80ms contoh F03 (audio_vfx)",
+          "value": "0.0 SFX/detik / 26.67%",
+          "n": 3
         }
       ],
       "examples": [
@@ -350,7 +378,16 @@
           "likes": 168531
         }
       ],
-      "ai_production": "upgrade ke 2026: jangan cuma makanan biasa — pakai checklist emoji untuk objek surreal AI (misal 6 planet mini dimakan/dipotong, atau 6 bahan aneh dihancurkan press hidrolik AI)."
+      "ai_production": "upgrade ke 2026: jangan cuma makanan biasa — pakai checklist emoji untuk objek surreal AI (misal 6 planet mini dimakan/dipotong, atau 6 bahan aneh dihancurkan press hidrolik AI).",
+      "sfx_per_sec": 0.0,
+      "beat_sync_pct": 26.67,
+      "vfx_patterns": [
+        "zoom/push-in 48% (114 event)",
+        "shake 28% (66 event)",
+        "speed ramp 14% (33 event)",
+        "color shift 11% (25 event)"
+      ],
+      "sound_design": "macro ASMR KR minim SFX tambahan (median 0; 2 dari 3 contoh nol SFX, satu contoh cokelat 0,322/detik dengan glitch). beat-sync median 26,7%. visual: zoom/push-in paling dominan (114 event) lalu shake — dorongan pelan ke objek. [median dari 3 video contoh formula ini]"
     },
     {
       "id": "F04",
@@ -402,6 +439,11 @@
           "metric": "likes IG Hypic color-fix 2026",
           "value": "1,32M",
           "n": 1
+        },
+        {
+          "metric": "median SFX/detik & beat-sync ±80ms contoh F04 (audio_vfx)",
+          "value": "0.0 SFX/detik / 50.0%",
+          "n": 3
         }
       ],
       "examples": [
@@ -421,7 +463,16 @@
           "likes": 1318724
         }
       ],
-      "ai_production": "cocok buat konten tech/AI dev Fahmi: demo 15 detik 'trik AI/UI yang 99% orang lewatkan' dengan screen recording cepat + before-after instan di detik ke-1, bukan talking head panjang."
+      "ai_production": "cocok buat konten tech/AI dev Fahmi: demo 15 detik 'trik AI/UI yang 99% orang lewatkan' dengan screen recording cepat + before-after instan di detik ke-1, bukan talking head panjang.",
+      "sfx_per_sec": 0.0,
+      "beat_sync_pct": 50.0,
+      "vfx_patterns": [
+        "speed ramp 38% (48 event)",
+        "zoom/push-in 27% (34 event)",
+        "shake 27% (34 event)",
+        "color shift 9% (11 event)"
+      ],
+      "sound_design": "hands-only hack tanpa SFX terdeteksi di ketiga contoh (0/detik). beat-sync median 50% tapi dari sedikit cut (2/4, 1/11, 3/4). efek dominan speed ramp (48) lalu zoom dan shake. [median dari 3 video contoh formula ini]"
     },
     {
       "id": "F05",
@@ -480,6 +531,11 @@
           "metric": "views AI cat vs rooster",
           "value": "219,8M",
           "n": 1
+        },
+        {
+          "metric": "median SFX/detik & beat-sync ±80ms contoh F05 (audio_vfx)",
+          "value": "0.0 SFX/detik / 50.0%",
+          "n": 3
         }
       ],
       "examples": [
@@ -499,7 +555,16 @@
           "likes": 1126852
         }
       ],
-      "ai_production": "langsung masuk jalur utama Fahmi: kunci karakter 3D konsisten (reference sheet), bikin storyboard 4–5 shot x 2 detik, render AI video, isi SFX slapstick kencang (-15 dB)."
+      "ai_production": "langsung masuk jalur utama Fahmi: kunci karakter 3D konsisten (reference sheet), bikin storyboard 4–5 shot x 2 detik, render AI video, isi SFX slapstick kencang (-15 dB).",
+      "sfx_per_sec": 0.0,
+      "beat_sync_pct": 50.0,
+      "vfx_patterns": [
+        "zoom/push-in 33% (25 event)",
+        "shake 32% (24 event)",
+        "speed ramp 30% (23 event)",
+        "color shift 5% (4 event)"
+      ],
+      "sound_design": "3D AI animal slapstick ID: nol SFX terdeteksi di ketiga contoh, jadi komedi dibawa musik + aksi. beat-sync median 50% (5/10, 4/5, 1/3) — cut cukup nempel beat. zoom, shake, speed ramp seimbang (~24 event masing-masing). [median dari 3 video contoh formula ini]"
     },
     {
       "id": "F06",
@@ -541,6 +606,11 @@
           "metric": "durasi",
           "value": "30,0s",
           "n": 1
+        },
+        {
+          "metric": "median SFX/detik & beat-sync ±80ms contoh F06 (audio_vfx)",
+          "value": "0.4 SFX/detik / 0.0%",
+          "n": 1
         }
       ],
       "examples": [
@@ -550,7 +620,15 @@
           "likes": 987637
         }
       ],
-      "ai_production": "emas murni untuk AI video berkelas (selaras selera JP/KR/CN): terapkan ke topik kesehatan, cara kerja teknologi/server, keuangan, atau sejarah — ubah konsep abstrak jadi kru miniatur 3D."
+      "ai_production": "emas murni untuk AI video berkelas (selaras selera JP/KR/CN): terapkan ke topik kesehatan, cara kerja teknologi/server, keuangan, atau sejarah — ubah konsep abstrak jadi kru miniatur 3D.",
+      "sfx_per_sec": 0.4,
+      "beat_sync_pct": 0.0,
+      "vfx_patterns": [
+        "speed ramp 62% (33 event)",
+        "zoom/push-in 23% (12 event)",
+        "shake 15% (8 event)"
+      ],
+      "sound_design": "miniature explainer ID paling padat SFX desain: 0,400 SFX/detik (12 event: impact 6, whoosh 2, other 4), tanpa cut sehingga beat-sync 0%. speed ramp dominan (33 dari 53 event VFX). [median dari 1 video contoh formula ini]"
     },
     {
       "id": "F07",
@@ -592,6 +670,11 @@
           "metric": "durasi / shot",
           "value": "28,3s / 5 shot",
           "n": 1
+        },
+        {
+          "metric": "median SFX/detik & beat-sync ±80ms contoh F07 (audio_vfx)",
+          "value": "0.071 SFX/detik / 25.0%",
+          "n": 1
         }
       ],
       "examples": [
@@ -601,7 +684,16 @@
           "likes": 870905
         }
       ],
-      "ai_production": "eksekusi sangat efisien: 1 prompt template konsisten (aksi sama, lokasi sama, ganti material di tiap shot) + layer foley SFX berlapis. cocok buat pasar global & JP/KR aesthetic."
+      "ai_production": "eksekusi sangat efisien: 1 prompt template konsisten (aksi sama, lokasi sama, ganti material di tiap shot) + layer foley SFX berlapis. cocok buat pasar global & JP/KR aesthetic.",
+      "sfx_per_sec": 0.071,
+      "beat_sync_pct": 25.0,
+      "vfx_patterns": [
+        "speed ramp 46% (26 event)",
+        "zoom/push-in 35% (20 event)",
+        "shake 18% (10 event)",
+        "color shift 2% (1 event)"
+      ],
+      "sound_design": "impossible-material ASMR: SFX tipis 0,071/detik (1 bell_chime + 1 other), beat-sync 25% (1/4). speed ramp (26) dan zoom/push-in (20) dominan, shake rendah. [median dari 1 video contoh formula ini]"
     },
     {
       "id": "F08",
@@ -656,6 +748,11 @@
           "metric": "cut pertama / median shot YT JP Top baru",
           "value": "2,17s / 7 shot",
           "n": 70
+        },
+        {
+          "metric": "median SFX/detik & beat-sync ±80ms contoh F08 (audio_vfx)",
+          "value": "0.0 SFX/detik / 21.43%",
+          "n": 3
         }
       ],
       "examples": [
@@ -675,7 +772,16 @@
           "likes": 339296
         }
       ],
-      "ai_production": "gambar 4–6 keyframe gaya manga/anime konsisten (flat color atau cel-shaded), animasikan lip-sync & kamera shake/zoom tajam, tambah banner judul atas 1 baris."
+      "ai_production": "gambar 4–6 keyframe gaya manga/anime konsisten (flat color atau cel-shaded), animasikan lip-sync & kamera shake/zoom tajam, tambah banner judul atas 1 baris.",
+      "sfx_per_sec": 0.0,
+      "beat_sync_pct": 21.43,
+      "vfx_patterns": [
+        "speed ramp 52% (24 event)",
+        "shake 26% (12 event)",
+        "zoom/push-in 20% (9 event)",
+        "flash/whiteout 2% (1 event)"
+      ],
+      "sound_design": "short anime/manga JP: SFX median 0 (cuma 1 whoosh + 1 other di contoh manga). beat-sync median 21,4%. speed ramp dominan (24 event), 1 flash di loop IG 5 detik. [median dari 3 video contoh formula ini]"
     },
     {
       "id": "F09",
@@ -715,6 +821,11 @@
           "metric": "durasi",
           "value": "33,2s",
           "n": 1
+        },
+        {
+          "metric": "median SFX/detik & beat-sync ±80ms contoh F09 (audio_vfx)",
+          "value": "0.0 SFX/detik / 0.0%",
+          "n": 1
         }
       ],
       "examples": [
@@ -724,7 +835,15 @@
           "likes": 945368
         }
       ],
-      "ai_production": "campuran pola lama (siaran berita TV 90an) + AI talking animal lip-sync 2026. berlian buat konten brand/freelance atau cerita satir lokal tanpa tampil wajah."
+      "ai_production": "campuran pola lama (siaran berita TV 90an) + AI talking animal lip-sync 2026. berlian buat konten brand/freelance atau cerita satir lokal tanpa tampil wajah.",
+      "sfx_per_sec": 0.0,
+      "beat_sync_pct": 0.0,
+      "vfx_patterns": [
+        "speed ramp 79% (19 event)",
+        "zoom/push-in 17% (4 event)",
+        "shake 4% (1 event)"
+      ],
+      "sound_design": "parody news desk: nol SFX terdeteksi, tanpa cut (beat-sync 0%). AudD mengenali backing 'SnowMusicStudio - Daily News background'. speed ramp dominan (19 dari 24 event VFX), shake nyaris nol — kamera tenang ala studio berita. [median dari 1 video contoh formula ini]"
     },
     {
       "id": "F10",
@@ -770,6 +889,11 @@
           "metric": "Douyin CN hot value fan-made CG/AI selevel film (#4)",
           "value": "10,9M",
           "n": 48
+        },
+        {
+          "metric": "median SFX/detik & beat-sync ±80ms contoh F10 (audio_vfx)",
+          "value": "0.255 SFX/detik / 43.48%",
+          "n": 2
         }
       ],
       "examples": [
@@ -784,7 +908,16 @@
           "likes": 1443023
         }
       ],
-      "ai_production": "gabungkan pola lama (transformasi magical girl / mecha / tokusatsu 90an) + AI image-to-video 2026. juga sangat kuat untuk lomba AI video seperti #AIWINTERMAGIC berikutnya."
+      "ai_production": "gabungkan pola lama (transformasi magical girl / mecha / tokusatsu 90an) + AI image-to-video 2026. juga sangat kuat untuk lomba AI video seperti #AIWINTERMAGIC berikutnya.",
+      "sfx_per_sec": 0.255,
+      "beat_sync_pct": 43.48,
+      "vfx_patterns": [
+        "zoom/push-in 38% (32 event)",
+        "shake 31% (26 event)",
+        "speed ramp 26% (22 event)",
+        "color shift 5% (4 event)"
+      ],
+      "sound_design": "pet x nostalgia anime transformation: median 0,255 SFX/detik, bell_chime 6 dari 8 event (aksen magis). beat-sync median 43,5%. zoom/push-in (32) lalu shake (26) dan speed ramp (22). [median dari 2 video contoh formula ini]"
     },
     {
       "id": "F11",
@@ -832,6 +965,11 @@
           "metric": "IG Top 25 cocok AI video",
           "value": "84%",
           "n": 25
+        },
+        {
+          "metric": "median SFX/detik & beat-sync ±80ms contoh F11 (audio_vfx)",
+          "value": "0.0 SFX/detik / 0.0%",
+          "n": 3
         }
       ],
       "examples": [
@@ -851,7 +989,17 @@
           "likes": 371930
         }
       ],
-      "ai_production": "paling gampang dibedakan dari AI slop biasa: jangan bikin render AI 'cantik standar' — sengaja campur estetika PS2/Frutiger Aero/kolase absurd dengan fisika aneh yang ikonik."
+      "ai_production": "paling gampang dibedakan dari AI slop biasa: jangan bikin render AI 'cantik standar' — sengaja campur estetika PS2/Frutiger Aero/kolase absurd dengan fisika aneh yang ikonik.",
+      "sfx_per_sec": 0.0,
+      "beat_sync_pct": 0.0,
+      "vfx_patterns": [
+        "shake 30% (22 event)",
+        "zoom/push-in 28% (21 event)",
+        "speed ramp 22% (16 event)",
+        "color shift 16% (12 event)",
+        "flash/whiteout 4% (3 event)"
+      ],
+      "sound_design": "weirdcore micro-loop: SFX nyaris nol (median 0). beat-sync median 0%. satu-satunya formula dengan flash/whiteout jelas (3 flash di Corndogcat) plus color shift 12 — efek kilat dipakai sebagai kejutan surreal. [median dari 3 video contoh formula ini]"
     },
     {
       "id": "F12",
@@ -902,6 +1050,11 @@
           "metric": "Douyin CN hot value efek hitam-putih bertopeng (#24)",
           "value": "7,7M",
           "n": 48
+        },
+        {
+          "metric": "median SFX/detik & beat-sync ±80ms contoh F12 (audio_vfx)",
+          "value": "0.0 SFX/detik / 0.0%",
+          "n": 3
         }
       ],
       "examples": [
@@ -921,7 +1074,17 @@
           "likes": 521295
         }
       ],
-      "ai_production": "pakai AI video sebagai mesin transisi: ambil footage kamera HP asli 2 detik (biar terasa nyata), lalu di detik ke-2,5 morph/transisi AI ke dunia sinematik/anime/hitam-putih bertopeng ala Douyin CN."
+      "ai_production": "pakai AI video sebagai mesin transisi: ambil footage kamera HP asli 2 detik (biar terasa nyata), lalu di detik ke-2,5 morph/transisi AI ke dunia sinematik/anime/hitam-putih bertopeng ala Douyin CN.",
+      "sfx_per_sec": 0.0,
+      "beat_sync_pct": 0.0,
+      "vfx_patterns": [
+        "shake 34% (20 event)",
+        "speed ramp 26% (15 event)",
+        "zoom/push-in 24% (14 event)",
+        "color shift 10% (6 event)",
+        "flash/whiteout 5% (3 event)"
+      ],
+      "sound_design": "cinematic A-vs-B / transisi: nol SFX terdeteksi di contoh IG, nyaris tanpa cut (beat-sync 0-8%). shake (20), speed ramp (15), zoom (14); 3 flash/whiteout di contoh bait-and-switch palu -> kucing. [median dari 3 video contoh formula ini]"
     }
   ],
   "anti_patterns": [
@@ -936,6 +1099,9 @@
     "Douyin CN (n=48): tidak ada file video karena login wall (HTTP 403), jadi hanya dipakai untuk sinyal topik dari judul hot list.",
     "Instagram Reels (n=96): metadata tidak menyediakan angka views, hanya likes (median 79.036 likes), dan seluruhnya adalah sampel viral swipe file tanpa kelompok kontrol under.",
     "X lomba #AIWINTERMAGIC (n=62): konteks khusus kompetisi dengan juri, bukan feed algoritma biasa. ekstraksi Layer 1 memakai scene detect seragam (fps=5, threshold 0,30, debounce 0,25s) sehingga jumlah shot sedikit lebih konservatif dibanding full-fps di contest-bedah sebelumnya.",
-    "metodologi $0: seluruh 569/569 video lolos ekstraksi lokal (ffprobe, ffmpeg scene detect & volumedetect, Tesseract OCR eng/jpn/kor/ind dengan filter confidence >=75, faster-whisper small int8 pada 6 detik awal)."
+    "metodologi $0: seluruh 569/569 video lolos ekstraksi lokal (ffprobe, ffmpeg scene detect & volumedetect, Tesseract OCR eng/jpn/kor/ind dengan filter confidence >=75, faster-whisper small int8 pada 6 detik awal).",
+    "Stage C (Demucs htdemucs + YAMNet + librosa + VFX heuristik) selesai untuk 569/569 video, status ok semua. SFX YAMNet jalan di stem residual dan konservatif: median 0 event, 49% event masuk kategori 'other'. detektor VFX heuristik sensitif (median ~100-127 event/menit), jadi angka VFX dipakai untuk perbandingan antar grup, bukan hitungan efek edit manual.",
+    "AudD: 146 cocok, 147 tidak cocok, 274 gagal karena kuota token habis ('limit was reached'), 1 RemoteDisconnected, 1 tanpa audio. 16 kecocokan ke Aphex Twin 'QKThr' kemungkinan besar false positive.",
+    "Douyin CN tidak punya file video (login wall), jadi tidak ada data audio/VFX untuk CN; klaim CN di formula tetap hanya dari judul hot list."
   ]
 }
