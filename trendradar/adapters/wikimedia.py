@@ -15,6 +15,9 @@ SKIP = {
     "Wikipedia:Featured_pictures",
     "Special:RecentChanges",
     "Special:Watchlist",
+    "위키백과:대문",
+    "특수:검색",
+    "メインページ",
 }
 
 

@@ -1,9 +1,12 @@
+const FOCUS_MARKETS = ["CN", "KR", "JP"];
+
 const state = {
   period: "week",
   periodKey: "",
   platform: "",
   format: "",
   country: "",
+  region: "focus",
   topicKey: "",
   meta: null,
   periods: [],
@@ -63,12 +66,18 @@ function keysForPeriod() {
   return state.meta.period_keys[state.period] || [];
 }
 
+function countryAllowed(code) {
+  if (state.country) return code === state.country;
+  if (state.region === "focus") return FOCUS_MARKETS.includes(code);
+  return true;
+}
+
 function matches(row) {
   if (row.period_type && row.period_type !== state.period) return false;
   if (state.periodKey && row.period_key && row.period_key !== state.periodKey) return false;
   if (state.platform && row.platform !== state.platform) return false;
   if (state.format && row.format !== state.format) return false;
-  if (state.country && row.country !== state.country) return false;
+  if (!countryAllowed(row.country)) return false;
   return true;
 }
 
@@ -132,7 +141,7 @@ function render() {
 
   const opps = state.opportunities.filter((row) => {
     if (row.period_type !== state.period || row.period_key !== state.periodKey) return false;
-    if (state.country && row.country !== state.country) return false;
+    if (!countryAllowed(row.country)) return false;
     if (state.platform && !row.hot_platforms.includes(state.platform) && !row.quiet_platforms.includes(state.platform)) return false;
     return true;
   }).slice(0, 12);
@@ -158,7 +167,7 @@ function renderSamples() {
   const rows = state.samples.filter((row) => {
     if (state.platform && row.platform !== state.platform) return false;
     if (state.format && row.format !== state.format) return false;
-    if (state.country && row.country !== state.country) return false;
+    if (!countryAllowed(row.country)) return false;
     return true;
   });
   fillSampleList($("tops"), rows.filter((row) => row.is_top).slice(0, 8));
@@ -174,6 +183,7 @@ function renderPostSamples() {
     if (state.topicKey && topicKeyOf(row) !== state.topicKey) return false;
     if (state.platform && row.platform !== state.platform) return false;
     if (state.format && row.format !== state.format) return false;
+    if (!countryAllowed(row.country || "")) return false;
     return true;
   });
   const topic = state.periods.find((row) => row.topic_key === state.topicKey);
@@ -305,7 +315,7 @@ function drawChart() {
     if (row.topic_key !== state.topicKey) return false;
     if (state.platform && row.platform !== state.platform) return false;
     if (state.format && row.format !== state.format) return false;
-    if (state.country && row.country !== state.country) return false;
+    if (!countryAllowed(row.country)) return false;
     return true;
   });
   const byKey = new Map();
@@ -366,12 +376,20 @@ function escapeHtml(value) {
     .replaceAll('"', "&quot;");
 }
 
-document.querySelectorAll(".toggle button").forEach((button) => {
+document.querySelectorAll('[aria-label="Review window"] button').forEach((button) => {
   button.addEventListener("click", () => {
-    document.querySelectorAll(".toggle button").forEach((node) => node.classList.remove("active"));
+    document.querySelectorAll('[aria-label="Review window"] button').forEach((node) => node.classList.remove("active"));
     button.classList.add("active");
     state.period = button.dataset.period;
     state.periodKey = "";
+    render();
+  });
+});
+document.querySelectorAll('[aria-label="Focus markets"] button').forEach((button) => {
+  button.addEventListener("click", () => {
+    document.querySelectorAll('[aria-label="Focus markets"] button').forEach((node) => node.classList.remove("active"));
+    button.classList.add("active");
+    state.region = button.dataset.region;
     render();
   });
 });

@@ -16,10 +16,16 @@
   </header>
 
   <section class="controls" aria-label="Review controls">
-    <div class="toggle" role="tablist" aria-label="Review window">
-      <button type="button" data-period="week" class="active">Weekly</button>
-      <button type="button" data-period="month">Monthly</button>
-      <button type="button" data-period="year">Yearly</button>
+    <div class="toggles">
+      <div class="toggle" role="tablist" aria-label="Review window">
+        <button type="button" data-period="week" class="active">Weekly</button>
+        <button type="button" data-period="month">Monthly</button>
+        <button type="button" data-period="year">Yearly</button>
+      </div>
+      <div class="toggle" role="tablist" aria-label="Focus markets">
+        <button type="button" data-region="focus" class="active">CN · KR · JP</button>
+        <button type="button" data-region="all">All markets</button>
+      </div>
     </div>
     <label>
       Period

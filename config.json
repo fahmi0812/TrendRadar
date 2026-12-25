@@ -6,13 +6,14 @@
     {"code": "ID", "name": "Indonesia", "trends24": "indonesia", "wiki": "id.wikipedia", "google": "ID"},
     {"code": "BR", "name": "Brazil", "trends24": "brazil", "wiki": "pt.wikipedia", "google": "BR"},
     {"code": "JP", "name": "Japan", "trends24": "japan", "wiki": "ja.wikipedia", "google": "JP"},
+    {"code": "KR", "name": "South Korea", "trends24": "korea", "wiki": "ko.wikipedia", "google": "KR"},
     {"code": "CN", "name": "China", "trends24": "", "wiki": "", "google": ""},
     {"code": "WW", "name": "Worldwide", "trends24": "", "wiki": "en.wikipedia", "google": ""}
   ],
   "backfill_start": "2024-01-01",
   "x_snapshot_density": "month",
   "x_recent_weekly_weeks": 16,
-  "youtube_countries": ["US", "GB", "IN", "ID", "BR", "JP"],
+  "youtube_countries": ["US", "GB", "IN", "ID", "BR", "JP", "KR"],
   "request_pause_seconds": 0.4,
   "apify": {
     "budget_usd": 10,

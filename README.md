@@ -14,11 +14,11 @@ Public GET JSON (verified live):
 - GET /data/meta.json — catalog: generated_at, countries, platforms, formats, counts (observations, tops, unders), coverage (platform, country, first_day, last_day, rows), period_keys.week/month/year.
 - GET /data/periods.json — topic scores per window. Fields: period_type (week|month|year), period_key, topic_key, topic, country, platform, format, score, best_rank, phase (rising|peak|declining), top_count, under_count.
 - GET /data/opportunities.json — hot on some platforms, quiet on others. Fields: period_type, period_key, topic_key, topic, country, hot_platforms, quiet_platforms, score.
-- GET /data/samples.json — recent board rows, ~70% top / ~30% under. Fields: platform, format, topic, country, observed_on, rank, is_top, norm_score, source_url, metrics. Platforms include douyin (CN, format short_video).
+- GET /data/samples.json — recent board rows, ~70% top / ~30% under. Fields: platform, format, topic, country, observed_on, rank, is_top, norm_score, source_url, metrics. Focus markets: CN (douyin), KR, JP; other countries stay in the file.
 - GET /data/posts.json — cached Apify post samples (array; may be empty). Same post objects as /api/posts.
 - GET /api/posts — live harvest of weekly public post samples. Fields: status, count, spent, failures, posts[]. Each post: platform, format, topic, topic_key, hook, caption, duration, posted_at, author, engagement, baseline, vs_baseline, likes, comments, shares, saves, hashtags, is_top, source_url. Douyin posts are country CN, format short_video.
 
-How to use: pull meta.json then periods.json for the latest week/month/year per platform (including douyin/CN); compare is_top true vs false in samples.json and /api/posts (hook, duration, format, posted_at, vs_baseline); turn winning hooks and gaps into short-video and post ideas.
+How to use: pull meta.json then periods.json for the latest week/month/year per platform, defaulting to CN/KR/JP; compare is_top true vs false in samples.json and /api/posts (hook, duration, format, posted_at, vs_baseline); turn winning hooks and gaps into short-video and post ideas.
 
 Read-only. Never call POST /api/collect. Never ask for or send any token.
 ```
@@ -49,7 +49,7 @@ python3 -m venv .venv
 pip install -r requirements.txt
 ```
 
-Countries and the backfill start date live in `config.json`. Add a country by appending one object to that list.
+Countries and the backfill start date live in `config.json`. Add a country by appending one object to that list. Focus markets are **China (CN), South Korea (KR), and Japan (JP)**. Other countries stay in the data and remain selectable. China is Douyin-only. Korea and Japan use free sources only (X, YouTube, Google Trends, Wikipedia). Apify spend stays on Douyin.
 
 ## Backfill
 
@@ -63,6 +63,8 @@ This reads one archived trends24 page per month for X, plus weekly snapshots for
 
 China is Douyin-only. The daily Douyin hot list comes from `GET https://60s.viki.moe/v2/douyin` (about 50 `{title, hot_value, cover, link}` rows) and is stored as platform `douyin`, country `CN`, format `short_video`, rank = list order. Backfill tries **one** Wayback snapshot of `https://www.douyin.com/hot`. The CDX index has 2021 captures, but those pages are a login wall / JS shell with no usable hot-list rows, so history is skipped.
 
+Korea (`trends24.in/korea/`) is collected the same way as Japan: Wayback X from 2024-01, live daily X, YouTube `mostPopular` `regionCode=KR`, Google Trends `geo=KR`, and `ko.wikipedia` pageviews. Japan already had those adapters (`japan`, `regionCode=JP`, `ja.wikipedia`). The Hugging Face TikTok hashtag dump is US-only, so it does not add KR/JP. Naver's old realtime list is gone; Signal.bz is a JavaScript app with no stable public JSON, so both were skipped.
+
 The YouTube dataset currently published on Kaggle covers 2025-12-10 through the latest daily file. Earlier YouTube chart history is not in that file.
 
 ## Daily job
@@ -71,7 +73,7 @@ The YouTube dataset currently published on Kaggle covers 2025-12-10 through the 
 python -m trendradar daily
 ```
 
-The daily job collects live sources: the Douyin hot list for China, Google Trends RSS, Wikimedia pageviews, Keenable recap pages for X, TikTok, Instagram, Facebook, and Threads, and YouTube `mostPopular` when a key is present. Run it from cron, or keep the simple scheduler open:
+The daily job collects live sources: the Douyin hot list for China, Google Trends RSS (including KR and JP), Wikimedia pageviews (`ko.wikipedia` and `ja.wikipedia`), Keenable recap pages for X (including Korea and Japan), TikTok, Instagram, Facebook, and Threads, and YouTube `mostPopular` for `youtube_countries` (now including KR and JP) when a key is present. Run it from cron, or keep the simple scheduler open:
 
 ```bash
 python -m trendradar schedule --hour 6
@@ -85,7 +87,7 @@ python -m trendradar serve --port 8000
 
 Open `http://127.0.0.1:8000`. The same files are written to `public/` so the dashboard can be published as a static site. After a collection run, `python -m trendradar export` refreshes `public/data/`. The published host loads the Flask app from `app.py`.
 
-The dashboard has Weekly, Monthly, and Yearly views, filters for platform, format, and country, a topic movement chart, an opportunity panel, a per-topic post sample panel (hook, duration, format, posting time, engagement vs the account baseline), and a top-versus-underperformer list.
+The dashboard has Weekly, Monthly, and Yearly views, a **CN · KR · JP** region preset (the default) plus All markets, filters for platform, format, and country, a topic movement chart, an opportunity panel, a per-topic post sample panel (hook, duration, format, posting time, engagement vs the account baseline), and a top-versus-underperformer list. Other countries stay in the data and can be selected from the country filter.
 
 ## Apify post samples
 

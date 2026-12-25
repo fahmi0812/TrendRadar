@@ -30,10 +30,11 @@ h1 { margin: 4px 0 0; font-size: 28px; }
 .stamp { margin: 0; color: var(--muted); font-size: 13px; max-width: 280px; text-align: right; }
 .controls {
   display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
+  grid-template-columns: 1.35fr repeat(4, minmax(0, 1fr));
   gap: 10px;
   margin: 16px auto;
 }
+.toggles { display: flex; flex-direction: column; gap: 8px; }
 .toggle { display: flex; background: var(--card); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
 .toggle button {
   flex: 1;
