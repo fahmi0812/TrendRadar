@@ -116,6 +116,7 @@ def test_build_jobs_defaults_to_douyin_only():
     assert jobs[0]["platform"] == "douyin"
     assert jobs[0]["actor"] == "logiover~douyin-scraper"
     assert jobs[0]["payload"]["mode"] == "search"
+    assert jobs[0]["payload"]["searchTabs"] == "all"
     assert jobs[0]["payload"]["maxItemsPerKeyword"] == 20
     other = build_jobs(topics, 20, ["douyin"])
     assert all(job["platform"] != "tiktok" for job in other)

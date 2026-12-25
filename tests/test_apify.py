@@ -187,3 +187,64 @@ def test_hosted_sample_skips_without_token(monkeypatch):
     result = hosted_sample()
     assert result["status"] == "skipped"
     assert isinstance(result["posts"], list)
+
+
+def test_parse_real_douyin_actor_row():
+    douyin = parse_douyin_item(
+        {
+            "awemeId": "7672709256164634612",
+            "url": "https://www.douyin.com/video/7672709256164634612",
+            "mediaType": "video",
+            "desc": "百吃不厌的红烧肉 #红烧肉",
+            "title": None,
+            "diggCount": 6988,
+            "commentCount": 383,
+            "shareCount": 2547,
+            "collectCount": 9820,
+            "durationSec": 68.9,
+            "authorNickname": "阿伟的厨房",
+            "keyword": "红烧肉",
+            "createTime": "2026-08-11T09:50:35.000Z",
+        },
+        "红烧肉",
+    )
+    assert douyin["url"].endswith("7672709256164634612")
+    assert douyin["likes"] == 6988
+    assert douyin["saves"] == 9820
+
+
+def test_empty_and_failed_runs_do_not_block_hourly(monkeypatch):
+    from trendradar.adapters import apify as apify_mod
+
+    empty = {"id": "1", "status": "SUCCEEDED", "startedAt": "2026-12-25T08:00:00+00:00", "defaultDatasetId": "d1"}
+    failed = {"id": "2", "status": "FAILED", "startedAt": "2026-12-25T08:01:00+00:00", "statusMessage": "Douyin refused"}
+    timed = {"id": "3", "status": "TIMED-OUT", "startedAt": "2026-12-25T08:02:00+00:00"}
+    aborted = {"id": "4", "status": "ABORTED", "startedAt": "2026-12-25T08:03:00+00:00"}
+    monkeypatch.setattr(apify_mod, "_recent_runs", lambda *args, **kwargs: [empty, failed, timed, aborted])
+    monkeypatch.setattr(apify_mod, "_dataset_count", lambda run, token: 0)
+    monkeypatch.setattr(
+        apify_mod,
+        "_api_json",
+        lambda *args, **kwargs: {"data": {"id": "new", "status": "READY"}},
+    )
+    budget = Budget(1.25)
+    job = {"actor": "logiover~douyin-scraper", "platform": "douyin", "payload": {"keywords": ["美食"]}, "estimate": 0.07}
+    started = apify_mod._start_job(job, "token", budget)
+    assert started["id"] == "new"
+    assert not budget.stopped
+
+
+def test_find_job_run_reuses_productive_unmatched_run(monkeypatch):
+    from trendradar.adapters import apify as apify_mod
+
+    productive = {
+        "id": "ok",
+        "status": "SUCCEEDED",
+        "startedAt": "2026-12-25T07:00:00+00:00",
+        "defaultDatasetId": "ds",
+    }
+    monkeypatch.setattr(apify_mod, "_recent_runs", lambda *args, **kwargs: [productive])
+    monkeypatch.setattr(apify_mod, "_run_input", lambda *args, **kwargs: {"keywords": ["old"]})
+    monkeypatch.setattr(apify_mod, "_dataset_count", lambda run, token: 20)
+    job = {"actor": "logiover~douyin-scraper", "payload": {"keywords": ["new"]}}
+    assert apify_mod._find_job_run(job, "token")["id"] == "ok"
