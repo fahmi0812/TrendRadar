@@ -187,6 +187,8 @@ def parse_douyin_item(row: dict, topic: str) -> dict | None:
     saves = _num(row.get("collectCount"), row.get("saves"), row.get("favoriteCount"))
     views = _num(row.get("playCount"), row.get("views"))
     duration = _num(row.get("durationSec"), row.get("duration"), row.get("videoDuration"))
+    if duration > 180:
+        return None
     posted = row.get("createTime") or row.get("createdAt") or ""
     url = row.get("url") or row.get("shareUrl") or ""
     hashtags = row.get("hashtags") or []
@@ -880,7 +882,11 @@ def build_jobs(topics: list[dict], posts: int, platforms: list[str]) -> list[dic
             }
         )
     if "douyin" in platforms:
-        dy_keywords = [item["keyword"] or item["topic"] for item in topics if item.get("keyword") or item.get("topic")]
+        dy_keywords = []
+        for item in topics:
+            word = str(item.get("keyword") or item.get("topic") or "").strip()
+            if word and word not in dy_keywords:
+                dy_keywords.append(word)
         if dy_keywords:
             jobs.append(
                 {
@@ -937,9 +943,27 @@ def _run_age_hours(run: dict) -> float:
     return (datetime.now(timezone.utc) - started).total_seconds() / 3600
 
 
+def _as_keyword_list(value) -> list[str]:
+    if value is None:
+        return []
+    if isinstance(value, str):
+        return [part.strip() for part in re.split(r"[\n,]+", value) if part.strip()]
+    if isinstance(value, list):
+        words = []
+        for item in value:
+            if isinstance(item, str) and item.strip():
+                words.append(item.strip())
+            elif isinstance(item, dict):
+                word = item.get("keyword") or item.get("search") or item.get("value") or item.get("title")
+                if word and str(word).strip():
+                    words.append(str(word).strip())
+        return words
+    return []
+
+
 def _lists_equal(left, right) -> bool:
     def norm(values):
-        return sorted(str(item).lstrip("#").lower() for item in (values or []))
+        return sorted(str(item).lstrip("#").lower() for item in _as_keyword_list(values))
 
     return norm(left) == norm(right)
 
@@ -956,8 +980,12 @@ def _inputs_match(actual: dict, expected: dict) -> bool:
     return True
 
 
-def _recent_runs(actor_id: str, token: str) -> list[dict]:
-    payload = _api_json(f"https://api.apify.com/v2/acts/{actor_id}/runs?limit=8&desc=1", token, timeout=20)
+def _recent_runs(actor_id: str, token: str, limit: int = 8) -> list[dict]:
+    payload = _api_json(
+        f"https://api.apify.com/v2/acts/{actor_id}/runs?limit={max(1, int(limit))}&desc=1",
+        token,
+        timeout=20,
+    )
     data = payload.get("data") or payload
     items = data.get("items") if isinstance(data, dict) else data
     return items if isinstance(items, list) else []
@@ -975,16 +1003,64 @@ def _unwrap_items(payload) -> list:
     return []
 
 
-def _run_input(run_id: str, token: str) -> dict:
-    try:
-        payload = _api_json(f"https://api.apify.com/v2/actor-runs/{run_id}/input", token, timeout=20)
-    except Exception:
-        return {}
+def _coerce_run_input(payload) -> dict:
+    if isinstance(payload, (bytes, bytearray)):
+        payload = payload.decode("utf-8", "replace")
+    if isinstance(payload, str):
+        try:
+            payload = json.loads(payload)
+        except json.JSONDecodeError:
+            return {}
     if not isinstance(payload, dict):
         return {}
-    nested = payload.get("data")
-    if isinstance(nested, dict) and ("keywords" in nested or "mode" in nested) and "keywords" not in payload:
-        return nested
+    nested = payload.get("data") if "data" in payload else payload.get("input")
+    if isinstance(nested, str):
+        try:
+            nested = json.loads(nested)
+        except json.JSONDecodeError:
+            nested = None
+    if isinstance(nested, dict) and any(key in nested for key in ("mode", "keywords", "keyword")):
+        payload = nested
+    keywords = payload.get("keywords")
+    if keywords is None:
+        keywords = payload.get("keyword") or payload.get("searchQueries")
+    coerced = dict(payload)
+    coerced["keywords"] = _as_keyword_list(keywords)
+    return coerced
+
+
+def _run_input(run_id: str, token: str, run: dict | None = None) -> dict:
+    payload = {}
+    if run_id:
+        try:
+            payload = _coerce_run_input(
+                _api_json(f"https://api.apify.com/v2/actor-runs/{run_id}/input", token, timeout=20)
+            )
+        except Exception:
+            payload = {}
+    if payload.get("keywords"):
+        return payload
+    store_id = (run or {}).get("defaultKeyValueStoreId")
+    if not store_id and run_id:
+        try:
+            info = _api_json(f"https://api.apify.com/v2/actor-runs/{run_id}", token, timeout=20)
+            data = info.get("data") if isinstance(info, dict) else {}
+            store_id = (data or {}).get("defaultKeyValueStoreId")
+        except Exception:
+            store_id = None
+    if store_id:
+        try:
+            record = _coerce_run_input(
+                _api_json(
+                    f"https://api.apify.com/v2/key-value-stores/{store_id}/records/INPUT",
+                    token,
+                    timeout=20,
+                )
+            )
+            if record.get("keywords") or not payload:
+                return record
+        except Exception:
+            pass
     return payload
 
 
@@ -1034,13 +1110,19 @@ def _is_productive(run: dict, token: str) -> bool:
     return _dataset_count(run, token) > 0
 
 
+def _period_spent(actor_id: str, token: str, hours: float) -> float:
+    return sum(
+        _run_usage(run)
+        for run in _recent_runs(actor_id, token, limit=50)
+        if _run_age_hours(run) <= hours
+    )
+
+
 def _run_summaries(actor_id: str, token: str) -> list[dict]:
     rows = []
-    for run in _recent_runs(actor_id, token):
-        payload = _run_input(run.get("id"), token)
+    for run in _recent_runs(actor_id, token, limit=12):
+        payload = _run_input(run.get("id"), token, run)
         keywords = payload.get("keywords") if isinstance(payload, dict) else []
-        if not isinstance(keywords, list):
-            keywords = []
         rows.append(
             {
                 "id": run.get("id"),
@@ -1050,47 +1132,56 @@ def _run_summaries(actor_id: str, token: str) -> list[dict]:
                 "usageTotalUsd": round(_run_usage(run), 4),
                 "itemCount": _dataset_count(run, token),
                 "statusMessage": str(run.get("statusMessage") or "")[:240],
-                "keywords": [str(item) for item in keywords[:12]],
+                "keywords": [str(item) for item in _as_keyword_list(keywords)[:12]],
             }
         )
     return rows
 
 
-def _find_job_run(job: dict, token: str) -> dict | None:
-    recent = [run for run in _recent_runs(job["actor"], token) if _run_age_hours(run) <= 48]
-    matched = []
-    running = []
-    succeeded = []
-    for run in recent:
-        if _inputs_match(_run_input(run.get("id"), token), job["payload"]):
-            matched.append(run)
-        elif _is_running(run):
-            running.append(run)
-        elif str(run.get("status") or "") == "SUCCEEDED":
-            succeeded.append(run)
-    if matched:
-        return matched[0]
+def _reuse_recent_run(job: dict, token: str, hours: float = 1) -> dict | None:
+    recent = [run for run in _recent_runs(job["actor"], token) if _run_age_hours(run) <= hours]
+    if not recent:
+        return None
+    running = [run for run in recent if _is_running(run)]
     if running:
         return running[0]
-    for run in succeeded:
+    expected = job.get("payload") or {}
+    matched = [
+        run
+        for run in recent
+        if _inputs_match(_run_input(run.get("id"), token, run), expected)
+    ]
+    if matched:
+        return matched[0]
+    return recent[0]
+
+
+def _find_job_run(job: dict, token: str) -> dict | None:
+    reused = _reuse_recent_run(job, token, hours=1)
+    if reused:
+        return reused
+    recent = [run for run in _recent_runs(job["actor"], token) if _run_age_hours(run) <= 48]
+    for run in recent:
+        if _inputs_match(_run_input(run.get("id"), token, run), job.get("payload") or {}):
+            return run
+    for run in recent:
         if _is_productive(run, token):
             return run
     return None
 
 
 def _start_job(job: dict, token: str, budget: Budget) -> dict | None:
-    if budget.stopped or not budget.can(job["estimate"]):
-        budget.stop(budget.reason or "run budget reached")
+    reused = _reuse_recent_run(job, token, hours=1)
+    if reused:
+        return reused
+    weekly_spent = _period_spent(job["actor"], token, 7 * 24)
+    leftover = min(budget.max_usd - budget.spent, budget.max_usd - weekly_spent)
+    if leftover < job["estimate"] or not budget.can(job["estimate"]):
+        budget.stop("weekly budget remaining below next-run cost")
         return None
-    recent = [run for run in _recent_runs(job["actor"], token) if _run_age_hours(run) <= 1]
-    running = [run for run in recent if _is_running(run)]
-    if running:
-        return running[0]
-    productive = [run for run in recent if _is_productive(run, token)]
-    if len(productive) >= 4:
-        budget.stop(f"{job['platform']} already has {len(productive)} Apify runs with items in the last hour")
+    if budget.stopped:
         return None
-    charge = min(max(job["estimate"] * 1.25, 0.02), max(budget.max_usd - budget.spent, 0.01))
+    charge = min(max(job["estimate"] * 1.25, 0.02), max(leftover, 0.01))
     query = urllib.parse.urlencode({"timeout": 180, "maxTotalChargeUsd": f"{charge:.4f}"})
     started = _api_json(
         f"https://api.apify.com/v2/acts/{job['actor']}/runs?{query}",
@@ -1126,6 +1217,8 @@ def collect(mode: str, start: date, end: date) -> list[Record]:
             budget.stop("monthly Apify credit is gone")
             return []
         budget.max_usd = min(budget.max_usd, remaining)
+    weekly_spent = _period_spent(ACTORS.get(platforms[0], ACTORS["douyin"]), token, 7 * 24) if platforms else 0.0
+    budget.charge(weekly_spent)
 
     focus = "douyin" if "douyin" in platforms else None
     topics = pick_topics(_load_topic_rows(), topic_limit, platform=focus)
@@ -1140,9 +1233,9 @@ def collect(mode: str, start: date, end: date) -> list[Record]:
     parsed: list[dict] = []
     try:
         for job in build_jobs(topics, posts, platforms):
-            leftover = remaining - budget.spent if remaining is not None else budget.max_usd - budget.spent
+            leftover = budget.max_usd - budget.spent
             if leftover < job["estimate"]:
-                budget.stop("remaining credit below next-run cost")
+                budget.stop("weekly budget remaining below next-run cost")
                 break
             parsed.extend(_ingest(run_actor(job["actor"], token, job["payload"], budget, job["estimate"]), job["parser"], topics))
     except QuotaStop as exc:
@@ -1197,6 +1290,8 @@ def hosted_sample(start: bool = False) -> dict:
         return {"status": "quota", "posts": static, "detail": "monthly Apify credit is gone", "failures": [], "spent": 0}
     if remaining is not None:
         budget.max_usd = min(budget.max_usd, remaining)
+    weekly_spent = _period_spent(ACTORS.get(platforms[0], ACTORS["douyin"]), token, 7 * 24) if platforms else 0.0
+    budget.charge(weekly_spent)
     interval_hours = _env_int("APIFY_INTERVAL_DAYS", 7) * 24
     jobs = [
         job
@@ -1231,10 +1326,10 @@ def hosted_sample(start: bool = False) -> dict:
                     continue
                 if not start:
                     continue
-                leftover = remaining - spent if remaining is not None else budget.max_usd - spent
+                leftover = budget.max_usd - max(budget.spent, spent)
                 if leftover < job["estimate"]:
-                    budget.stop("remaining credit below next-run cost")
-                    failures.append({"platform": job["platform"], "reason": "remaining credit below next-run cost"})
+                    budget.stop("weekly budget remaining below next-run cost")
+                    failures.append({"platform": job["platform"], "reason": "weekly budget remaining below next-run cost"})
                     break
                 started = _start_job(job, token, budget)
                 if started and started.get("id"):
@@ -1301,6 +1396,8 @@ def hosted_sample(start: bool = False) -> dict:
             "remaining": round(remaining, 4) if remaining is not None else None,
             "budget": settings["budget_usd"],
             "weekly_max": settings["weekly_max_usd"],
+            "weekly_spent": round(weekly_spent, 4),
+            "weekly_remaining": round(max(0.0, settings["weekly_max_usd"] - weekly_spent), 4),
         },
         "runs": runs,
     }
