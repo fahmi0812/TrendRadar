@@ -137,11 +137,32 @@ def test_collect_skips_without_token(monkeypatch):
     assert collect("apify", __import__("datetime").date.today(), __import__("datetime").date.today()) == []
 
 
+def test_load_topics_uses_deployed_samples_without_db(monkeypatch, tmp_path):
+    from trendradar.adapters import apify as apify_mod
+
+    data = tmp_path / "data"
+    data.mkdir()
+    (data / "samples.json").write_text(
+        '[{"topic":"#HolidayMagic","rank":1,"platform":"instagram"},{"topic":"christmas","rank":2,"platform":"tiktok"}]',
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(apify_mod, "DB_PATH", tmp_path / "missing.sqlite")
+    monkeypatch.setattr(apify_mod, "PUBLIC_DIR", tmp_path)
+    monkeypatch.setattr(apify_mod, "DEPLOYED_SAMPLES_URL", "")
+    monkeypatch.setattr(apify_mod, "DEPLOYED_PERIODS_URL", "")
+    rows = apify_mod._load_topic_rows()
+    topics = {row["topic"] for row in rows}
+    assert "#HolidayMagic" in topics
+    assert "christmas" in topics
+
+
 def test_load_topics_uses_package_seed_without_db(monkeypatch, tmp_path):
     from trendradar.adapters import apify as apify_mod
 
     monkeypatch.setattr(apify_mod, "DB_PATH", tmp_path / "missing.sqlite")
     monkeypatch.setattr(apify_mod, "PUBLIC_DIR", tmp_path)
+    monkeypatch.setattr(apify_mod, "DEPLOYED_SAMPLES_URL", "")
+    monkeypatch.setattr(apify_mod, "DEPLOYED_PERIODS_URL", "")
     rows = apify_mod._load_topic_rows()
     assert any("christmas" in (row.get("topic") or "").lower() for row in rows)
 

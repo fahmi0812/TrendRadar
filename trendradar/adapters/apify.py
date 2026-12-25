@@ -42,6 +42,9 @@ FALLBACK_TOPICS = [
     {"topic": "HolidayMagic", "rank": 2, "platform": "instagram"},
     {"topic": "whatsapp", "rank": 3, "platform": "threads"},
 ]
+# Public dashboard JSON on the live host. Used when SQLite and local files are absent.
+DEPLOYED_SAMPLES_URL = "https://trend-radar-8cc6.apps.grok.bot/data/samples.json"
+DEPLOYED_PERIODS_URL = "https://trend-radar-8cc6.apps.grok.bot/data/periods.json"
 
 
 class QuotaStop(RuntimeError):
@@ -486,7 +489,50 @@ def pick_topics(rows: list[dict], limit: int) -> list[dict]:
     return picked
 
 
+def _rows_from_payload(payload) -> list[dict]:
+    rows = []
+    if not isinstance(payload, list):
+        return rows
+    for item in payload:
+        if not isinstance(item, dict):
+            continue
+        topic = (item.get("topic") or "").strip()
+        if not topic:
+            continue
+        rank = item.get("rank") or item.get("best_rank") or 20
+        try:
+            rank = int(rank)
+        except (TypeError, ValueError):
+            rank = 20
+        rows.append({"topic": topic, "rank": rank, "platform": item.get("platform") or ""})
+    return rows
+
+
+def _read_json_list(path: Path) -> list[dict]:
+    if not path.exists() or not path.is_file():
+        return []
+    try:
+        return _rows_from_payload(json.loads(path.read_text(encoding="utf-8")))
+    except Exception as exc:
+        print(f"  apify topic file skipped {path}: {exc}", flush=True)
+        return []
+
+
+def _fetch_json_list(url: str) -> list[dict]:
+    if not url:
+        return []
+    try:
+        request = urllib.request.Request(url, headers={"User-Agent": USER_AGENT, "Accept": "application/json"})
+        with urllib.request.urlopen(request, timeout=20) as response:
+            payload = json.loads(response.read().decode("utf-8"))
+    except Exception as exc:
+        print(f"  apify deployed JSON skipped {url}: {exc}", flush=True)
+        return []
+    return _rows_from_payload(payload)
+
+
 def _load_topic_rows() -> list[dict]:
+    """Prefer deployed dashboard JSON; SQLite is local-only and missing on the host."""
     rows = []
     if DB_PATH.exists():
         try:
@@ -509,34 +555,26 @@ def _load_topic_rows() -> list[dict]:
             conn.close()
         except Exception as exc:
             print(f"  apify topic query skipped: {exc}", flush=True)
+            rows = []
     if len(rows) >= 20:
         return rows
     for path in (
+        PUBLIC_DIR / "data" / "samples.json",
         PUBLIC_DIR / "data" / "periods.json",
+        Path.cwd() / "public" / "data" / "samples.json",
         Path.cwd() / "public" / "data" / "periods.json",
         PACKAGE_TOPICS,
     ):
-        if not path.exists():
-            continue
-        try:
-            payload = json.loads(path.read_text(encoding="utf-8"))
-        except Exception as exc:
-            print(f"  apify topic file skipped {path}: {exc}", flush=True)
-            continue
-        if not isinstance(payload, list):
-            continue
-        for item in payload:
-            if not isinstance(item, dict):
-                continue
-            rows.append(
-                {
-                    "topic": item.get("topic") or "",
-                    "rank": item.get("rank") or 20 - min(int(item.get("score") or 0), 19),
-                    "platform": item.get("platform") or "",
-                }
-            )
-        if rows:
+        extra = _read_json_list(path)
+        if extra:
+            rows.extend(extra)
             break
+    if len(rows) < 8:
+        for url in (DEPLOYED_SAMPLES_URL, DEPLOYED_PERIODS_URL):
+            extra = _fetch_json_list(url)
+            if extra:
+                rows.extend(extra)
+                break
     return rows or list(FALLBACK_TOPICS)
 
 
@@ -816,6 +854,14 @@ def _start_job(job: dict, token: str, budget: Budget) -> dict | None:
     if budget.stopped or not budget.can(job["estimate"]):
         budget.stop(budget.reason or "run budget reached")
         return None
+    recent = [
+        run
+        for run in _recent_runs(job["actor"], token)
+        if _run_age_hours(run) <= 1
+    ]
+    if len(recent) >= 4:
+        budget.stop(f"{job['platform']} already has {len(recent)} Apify runs in the last hour")
+        return None
     charge = min(max(job["estimate"] * 1.25, 0.02), max(budget.max_usd - budget.spent, 0.01))
     query = urllib.parse.urlencode({"timeout": 180, "maxTotalChargeUsd": f"{charge:.4f}"})
     started = _api_json(
@@ -876,55 +922,83 @@ def collect(mode: str, start: date, end: date) -> list[Record]:
     return records
 
 
-def hosted_sample() -> dict:
-    """Start or reuse weekly Apify runs using the published app's token."""
+def hosted_sample(start: bool = False) -> dict:
+    """Reuse the weekly Apify sample. Paid actor starts only when start=True and the week is due."""
     token = _env("APIFY_TOKEN")
     enabled = _env("APIFY_ENABLED") != "0"
     static = _static_posts()
     if not token or not enabled:
-        return {"status": "skipped", "posts": static, "detail": "Apify is off"}
+        return {"status": "skipped", "posts": static, "detail": "Apify is off", "failures": []}
     posts_n = max(3, _env_int("APIFY_POSTS", 4))
     topic_limit = max(1, _env_int("APIFY_TOPICS", 2))
     max_usd = _env_float("APIFY_MAX_USD", 0.25)
-    platforms = [name.strip() for name in _env("APIFY_PLATFORMS", "tiktok,instagram,facebook,threads").split(",") if name.strip()]
-    topics = pick_topics(_load_topic_rows(), topic_limit)
+    platforms = [
+        name.strip()
+        for name in _env("APIFY_PLATFORMS", "tiktok,instagram,facebook,threads").split(",")
+        if name.strip()
+    ]
+    topics = pick_topics(_load_topic_rows(), topic_limit) or pick_topics(list(FALLBACK_TOPICS), topic_limit)
     if not topics:
-        return {"status": "skipped", "posts": static, "detail": "no topics"}
+        return {"status": "skipped", "posts": static, "detail": "no topics", "failures": []}
     budget = Budget(max_usd)
     remaining = remaining_credits(token)
     if remaining is not None and remaining < 0.05:
-        return {"status": "quota", "posts": static, "detail": "monthly Apify credit is gone"}
+        return {"status": "quota", "posts": static, "detail": "monthly Apify credit is gone", "failures": []}
     if remaining is not None:
         budget.max_usd = min(budget.max_usd, remaining)
     interval_hours = _env_int("APIFY_INTERVAL_DAYS", 7) * 24
     jobs = build_jobs(topics, posts_n, platforms)
     parsed: list[dict] = []
     running = False
+    failures: list[dict] = []
     try:
         for job in jobs:
-            run = _find_job_run(job, token)
-            status = (run or {}).get("status")
-            if run and status in {"READY", "RUNNING", "ABORTING"}:
-                running = True
-                continue
-            if run and status == "SUCCEEDED" and _run_age_hours(run) <= interval_hours:
-                parsed.extend(_ingest(_dataset_items(run, token), job["parser"], topics))
-                continue
-            started = _start_job(job, token, budget)
-            if started:
-                running = True
+            try:
+                run = _find_job_run(job, token)
+                status = (run or {}).get("status")
+                if run and status in {"READY", "RUNNING", "ABORTING"}:
+                    running = True
+                    continue
+                if run and status == "SUCCEEDED" and _run_age_hours(run) <= interval_hours:
+                    parsed.extend(_ingest(_dataset_items(run, token), job["parser"], topics))
+                    continue
+                if run and status in {"FAILED", "ABORTED", "TIMED-OUT"}:
+                    failures.append(
+                        {
+                            "platform": job["platform"],
+                            "reason": str(run.get("statusMessage") or status),
+                        }
+                    )
+                    continue
+                if not start:
+                    continue
+                started = _start_job(job, token, budget)
+                if started:
+                    running = True
+            except QuotaStop:
+                raise
+            except Exception as exc:
+                failures.append({"platform": job["platform"], "reason": str(exc)[:240]})
     except QuotaStop as exc:
         budget.stop(str(exc))
-        if not parsed and not static:
-            return {"status": "quota", "posts": static, "detail": str(exc)}
-    if running and not parsed:
-        return {"status": "running", "posts": static, "detail": "Apify sample is in progress"}
+        failures.append({"platform": "*", "reason": str(exc)[:240]})
     records = _to_records(parsed, date.today().isoformat())
     posts = [record_to_post(record) for record in records] or static
-    status = "ready" if parsed else ("running" if running else "empty")
+    if parsed:
+        status = "ready"
+    elif running:
+        status = "running"
+    elif budget.stopped:
+        status = "quota"
+    else:
+        status = "empty"
     return {
         "status": status,
         "posts": posts,
-        "detail": f"topics={[item['hashtag'] or item['keyword'] for item in topics]} spent~${budget.spent:.3f}",
+        "detail": (
+            f"topics={[item['hashtag'] or item['keyword'] for item in topics]} "
+            f"spent~${budget.spent:.3f} start={start} {budget.reason or ''}"
+        ).strip(),
         "count": len(posts),
+        "failures": failures,
     }
