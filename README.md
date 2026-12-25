@@ -17,11 +17,24 @@ Public GET JSON (verified live):
 - GET /data/samples.json — recent board rows, ~70% top / ~30% under. Fields: platform, format, topic, country, observed_on, rank, is_top, norm_score, source_url, metrics. Focus markets: CN (douyin), KR, JP; other countries stay in the file.
 - GET /data/posts.json — cached Apify post samples (array; may be empty). Same post objects as /api/posts.
 - GET /api/posts — live harvest of weekly public post samples. Fields: status, count, spent, failures, posts[]. Each post: platform, format, topic, topic_key, hook, caption, duration, posted_at, author, engagement, baseline, vs_baseline, likes, comments, shares, saves, hashtags, is_top, source_url. Douyin posts are country CN, format short_video.
+- GET /data/formulas.json — 12 short-video formulas + 5 findings from Bedah Formula Video Viral (schema_version 1).
+- GET /data/bedah-metrics.csv — per-video metrics for 569 videos.
+- GET /data/douyin-hot.csv — 48 Douyin CN hot-topic titles.
 
-How to use: pull meta.json then periods.json for the latest week/month/year per platform, defaulting to CN/KR/JP; compare is_top true vs false in samples.json and /api/posts (hook, duration, format, posted_at, vs_baseline); turn winning hooks and gaps into short-video and post ideas.
+How to use: pull meta.json then periods.json for the latest week/month/year per platform, defaulting to CN/KR/JP; compare is_top true vs false in samples.json and /api/posts (hook, duration, format, posted_at, vs_baseline); turn winning hooks and gaps into short-video and post ideas. For production recipes, fetch formulas.json.
 
 Read-only. Never call POST /api/collect. Never ask for or send any token.
 ```
+
+## Data untuk AI agent
+
+Public read-only files for another agent (for example Muse7-Agency). Schema: `schemas/formulas.schema.json`.
+
+- https://trend-radar-8cc6.apps.grok.bot/data/formulas.json
+- https://trend-radar-8cc6.apps.grok.bot/data/bedah-metrics.csv
+- https://trend-radar-8cc6.apps.grok.bot/data/douyin-hot.csv
+
+`formulas.json` is 12 formulas (F01–F04 evergreen_upgrade, F05–F08 current, F09–F12 out_of_box) and 5 findings (K01–K05), with Indonesian copy as written on the Bedah page. Do not put this prompt on the web UI.
 
 ## What it stores
 

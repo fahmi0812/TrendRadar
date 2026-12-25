@@ -1,0 +1,162 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://trend-radar-8cc6.apps.grok.bot/data/formulas.schema.json",
+  "title": "Trend Radar short-video formulas",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "generated_at",
+    "source_page",
+    "sample",
+    "findings",
+    "formulas",
+    "anti_patterns",
+    "limits"
+  ],
+  "properties": {
+    "schema_version": { "type": "integer", "const": 1 },
+    "generated_at": { "type": "string", "minLength": 20 },
+    "source_page": { "type": "string", "format": "uri" },
+    "sample": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["videos", "visual_tagged"],
+      "properties": {
+        "videos": { "type": "integer", "minimum": 1 },
+        "visual_tagged": { "type": "integer", "minimum": 1 }
+      }
+    },
+    "findings": {
+      "type": "array",
+      "minItems": 5,
+      "maxItems": 5,
+      "items": { "$ref": "#/$defs/finding" }
+    },
+    "formulas": {
+      "type": "array",
+      "minItems": 12,
+      "maxItems": 12,
+      "items": { "$ref": "#/$defs/formula" }
+    },
+    "anti_patterns": {
+      "type": "array",
+      "minItems": 1,
+      "items": { "type": "string", "minLength": 1 }
+    },
+    "limits": {
+      "type": "array",
+      "minItems": 1,
+      "items": { "type": "string", "minLength": 1 }
+    }
+  },
+  "$defs": {
+    "finding": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "text", "evidence"],
+      "properties": {
+        "id": { "type": "string", "pattern": "^K[0-9]{2}$" },
+        "text": { "type": "string", "minLength": 1 },
+        "evidence": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "$ref": "#/$defs/evidence" }
+        }
+      }
+    },
+    "evidence": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["metric", "value", "n"],
+      "properties": {
+        "metric": { "type": "string", "minLength": 1 },
+        "value": { "type": "string", "minLength": 1 },
+        "n": { "type": "integer", "minimum": 0 }
+      }
+    },
+    "example": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["url", "views", "likes"],
+      "properties": {
+        "url": { "type": "string", "minLength": 1 },
+        "views": { "type": ["integer", "null"], "minimum": 0 },
+        "likes": { "type": ["integer", "null"], "minimum": 0 }
+      }
+    },
+    "formula": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "name",
+        "type",
+        "markets",
+        "platforms",
+        "aspect",
+        "duration_s",
+        "first_cut_s",
+        "shots",
+        "motion_by_0_2s",
+        "hook_0_3s",
+        "structure",
+        "audio",
+        "narration",
+        "on_screen_text",
+        "evidence",
+        "examples",
+        "ai_production"
+      ],
+      "properties": {
+        "id": { "type": "string", "pattern": "^F[0-9]{2}$" },
+        "name": { "type": "string", "minLength": 1 },
+        "type": { "enum": ["evergreen_upgrade", "current", "out_of_box"] },
+        "markets": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "enum": ["JP", "KR", "ID", "US", "CN", "GLOBAL"] }
+        },
+        "platforms": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "type": "string", "minLength": 1 }
+        },
+        "aspect": { "enum": ["9:16", "16:9"] },
+        "duration_s": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["target", "min", "max"],
+          "properties": {
+            "target": { "type": "number" },
+            "min": { "type": "number" },
+            "max": { "type": "number" }
+          }
+        },
+        "first_cut_s": { "type": ["number", "null"] },
+        "shots": { "type": ["integer", "null"], "minimum": 0 },
+        "motion_by_0_2s": { "type": "boolean" },
+        "hook_0_3s": { "type": "string", "minLength": 1 },
+        "structure": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "type": "string", "minLength": 1 }
+        },
+        "audio": { "enum": ["music_sfx", "voiceover", "mixed"] },
+        "narration": { "type": "boolean" },
+        "on_screen_text": { "type": "string" },
+        "evidence": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "$ref": "#/$defs/evidence" }
+        },
+        "examples": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "$ref": "#/$defs/example" }
+        },
+        "ai_production": { "type": "string", "minLength": 1 }
+      }
+    }
+  }
+}
