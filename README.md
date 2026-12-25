@@ -64,6 +64,25 @@ Open `http://127.0.0.1:8000`. The same files are written to `public/` so the das
 
 The dashboard has Weekly, Monthly, and Yearly views, filters for platform, format, and country, a topic movement chart, an opportunity panel, a per-topic post sample panel (hook, duration, format, posting time, engagement vs the account baseline), and a top-versus-underperformer list.
 
+Paste this into any AI agent (read-only; never collect, never tokens):
+
+```
+Trend Radar Global is a read-only trend API.
+Base URL: https://trend-radar-8cc6.apps.grok.bot
+
+Public GET JSON (verified live):
+- GET /data/meta.json — catalog: generated_at, countries, platforms, formats, counts (observations, tops, unders), coverage (platform, country, first_day, last_day, rows), period_keys.week/month/year.
+- GET /data/periods.json — topic scores per window. Fields: period_type (week|month|year), period_key, topic_key, topic, country, platform, format, score, best_rank, phase (rising|peak|declining), top_count, under_count.
+- GET /data/opportunities.json — hot on some platforms, quiet on others. Fields: period_type, period_key, topic_key, topic, country, hot_platforms, quiet_platforms, score.
+- GET /data/samples.json — recent board rows, ~70% top / ~30% under. Fields: platform, format, topic, country, observed_on, rank, is_top, norm_score, source_url, metrics.
+- GET /data/posts.json — cached Apify post samples (array; may be empty). Same post objects as /api/posts.
+- GET /api/posts — live harvest of weekly public post samples. Fields: status, count, spent, failures, posts[]. Each post: platform, format, topic, topic_key, hook, caption, duration, posted_at, author, engagement, baseline, vs_baseline, likes, is_top, source_url.
+
+How to use: pull meta.json then periods.json for the latest week/month/year per platform; compare is_top true vs false in samples.json and /api/posts (hook, duration, format, posted_at, vs_baseline); turn winning hooks and gaps into short-video and post ideas.
+
+Read-only. Never call POST /api/collect. Never ask for or send any token.
+```
+
 ## Apify post samples
 
 When `APIFY_TOKEN` and `APIFY_ENABLED=1` are set, a weekly job pulls a few public posts for the current top hashtags from TikTok, Instagram (feed + Reels), Facebook, and Threads. Only public Apify actors are used. There is no login and no cookie.
