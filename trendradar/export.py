@@ -6,6 +6,8 @@ import json
 import sqlite3
 from datetime import datetime, timezone
 
+from pathlib import Path
+
 from trendradar.config import PUBLIC_DIR, countries
 from trendradar.records import normalize_topic
 
@@ -161,6 +163,28 @@ def export_dashboard(conn: sqlite3.Connection) -> None:
         posts.append(item)
 
     payload_meta["post_samples"] = len(posts)
+    seed = []
+    seen = set()
+    for row in conn.execute(
+        """
+        SELECT topic, MIN(rank) AS rank
+        FROM observations
+        WHERE source_name != 'apify' AND observed_on >= date('now', '-21 day')
+        GROUP BY topic
+        ORDER BY rank ASC, COUNT(*) DESC
+        LIMIT 80
+        """
+    ):
+        topic = (row["topic"] or "").strip()
+        key = topic.lower().lstrip("#")
+        if not key or " " in topic or key in seen or not key.replace("_", "").isalnum():
+            continue
+        seen.add(key)
+        seed.append({"topic": topic.lstrip("#"), "rank": row["rank"] or 1, "platform": "tiktok"})
+        if len(seed) >= 12:
+            break
+    if seed:
+        _write(Path(__file__).with_name("apify_topics.json"), seed)
     _write(data_dir / "meta.json", payload_meta)
     _write(data_dir / "periods.json", periods)
     _write(data_dir / "opportunities.json", opportunities)

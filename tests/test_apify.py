@@ -137,6 +137,15 @@ def test_collect_skips_without_token(monkeypatch):
     assert collect("apify", __import__("datetime").date.today(), __import__("datetime").date.today()) == []
 
 
+def test_load_topics_uses_package_seed_without_db(monkeypatch, tmp_path):
+    from trendradar.adapters import apify as apify_mod
+
+    monkeypatch.setattr(apify_mod, "DB_PATH", tmp_path / "missing.sqlite")
+    monkeypatch.setattr(apify_mod, "PUBLIC_DIR", tmp_path)
+    rows = apify_mod._load_topic_rows()
+    assert any("christmas" in (row.get("topic") or "").lower() for row in rows)
+
+
 def test_hosted_sample_skips_without_token(monkeypatch):
     from trendradar.adapters.apify import hosted_sample
 

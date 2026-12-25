@@ -27,6 +27,16 @@ async function load() {
   state.opportunities = opportunities;
   state.samples = samples;
   state.posts = Array.isArray(posts) ? posts : [];
+  if (!state.posts.length) {
+    try {
+      const live = await fetch("api/posts").then((r) => (r.ok ? r.json() : null));
+      if (live && Array.isArray(live.posts) && live.posts.length) {
+        state.posts = live.posts;
+      }
+    } catch (error) {
+      console.warn("live post sample skipped", error);
+    }
+  }
   fillFilters();
   render();
 }

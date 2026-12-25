@@ -10,6 +10,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 from datetime import date, datetime, timezone
+from pathlib import Path
 from statistics import median
 
 from trendradar.config import DB_PATH, PUBLIC_DIR
@@ -35,6 +36,12 @@ COST = {
 
 HASHTAG = re.compile(r"^[A-Za-z][A-Za-z0-9_]{1,40}$")
 TOKEN_OK = re.compile(r"[A-Za-z][A-Za-z0-9_]{2,40}")
+PACKAGE_TOPICS = Path(__file__).with_name("apify_topics.json")
+FALLBACK_TOPICS = [
+    {"topic": "christmas", "rank": 1, "platform": "tiktok"},
+    {"topic": "HolidayMagic", "rank": 2, "platform": "instagram"},
+    {"topic": "whatsapp", "rank": 3, "platform": "threads"},
+]
 
 
 class QuotaStop(RuntimeError):
@@ -452,7 +459,7 @@ def pick_topics(rows: list[dict], limit: int) -> list[dict]:
     for row in rows:
         topic = (row.get("topic") or "").strip()
         key = normalize_topic(topic)
-        if not key or not keyword_from_topic(topic):
+        if not key or topic.startswith(".") or not keyword_from_topic(topic):
             continue
         current = scored.get(key) or {
             "topic": topic,
@@ -504,20 +511,33 @@ def _load_topic_rows() -> list[dict]:
             print(f"  apify topic query skipped: {exc}", flush=True)
     if len(rows) >= 20:
         return rows
-    path = PUBLIC_DIR / "data" / "periods.json"
-    if path.exists():
+    for path in (
+        PUBLIC_DIR / "data" / "periods.json",
+        Path.cwd() / "public" / "data" / "periods.json",
+        PACKAGE_TOPICS,
+    ):
+        if not path.exists():
+            continue
         try:
-            for item in json.loads(path.read_text(encoding="utf-8")):
-                rows.append(
-                    {
-                        "topic": item.get("topic") or "",
-                        "rank": 20 - min(int(item.get("score") or 0), 19),
-                        "platform": item.get("platform") or "",
-                    }
-                )
+            payload = json.loads(path.read_text(encoding="utf-8"))
         except Exception as exc:
-            print(f"  apify periods fallback skipped: {exc}", flush=True)
-    return rows
+            print(f"  apify topic file skipped {path}: {exc}", flush=True)
+            continue
+        if not isinstance(payload, list):
+            continue
+        for item in payload:
+            if not isinstance(item, dict):
+                continue
+            rows.append(
+                {
+                    "topic": item.get("topic") or "",
+                    "rank": item.get("rank") or 20 - min(int(item.get("score") or 0), 19),
+                    "platform": item.get("platform") or "",
+                }
+            )
+        if rows:
+            break
+    return rows or list(FALLBACK_TOPICS)
 
 
 def _topic_due() -> bool:
