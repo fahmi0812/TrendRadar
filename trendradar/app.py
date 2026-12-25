@@ -63,7 +63,7 @@ def create_app() -> Flask:
 
 
 def _admin_token_ok(provided: str) -> bool:
-    expected = os.environ.get("ADMIN_TOKEN", "")
+    expected = os.environ.get("TREND_RADAR_ADMIN_TOKEN", "") or os.environ.get("ADMIN_TOKEN", "")
     if not expected or not provided:
         return False
     left = provided.encode("utf-8")

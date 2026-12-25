@@ -97,7 +97,7 @@ When `APIFY_TOKEN` and `APIFY_ENABLED=1` are set, a weekly job pulls public Douy
 APIFY_ENABLED=1 python -m trendradar apify
 ```
 
-The daily job also runs this collector about once a week (`APIFY_INTERVAL_DAYS`, default 7). Each platform run sends `maxTotalChargeUsd`. Spend is taken from Apify run stats (`usageTotalUsd`), not the pre-run estimate. If remaining credit is below the next job's estimated cost, the run stops. On the published app, `GET /api/posts` only reads the latest weekly sample from Apify run ids. Paid collection is `POST /api/collect` with header `X-Admin-Token` matching the `ADMIN_TOKEN` app secret.
+The daily job also runs this collector about once a week (`APIFY_INTERVAL_DAYS`, default 7). Each platform run sends `maxTotalChargeUsd`. Spend is taken from Apify run stats (`usageTotalUsd`), not the pre-run estimate. If remaining credit is below the next job's estimated cost, the run stops. On the published app, `GET /api/posts` only reads the latest weekly sample from Apify run ids. Paid collection is `POST /api/collect` with header `X-Admin-Token` matching the `TREND_RADAR_ADMIN_TOKEN` app secret.
 
 Default actor (Douyin first):
 
@@ -164,6 +164,7 @@ def collect(mode: str, start: date, end: date) -> list[Record]:
 | `KEENABLE_API_KEY` | No | Keenable search and fetch for live recap pages. Without it, the adapter uses Keenable's public endpoints. |
 | `YOUTUBE_API_KEY` | No | YouTube Data API `videos.list` with `chart=mostPopular`. The daily job skips YouTube when this is unset. |
 | `APIFY_TOKEN` | No | Personal Apify API token. The collector stays off without it. |
+| `TREND_RADAR_ADMIN_TOKEN` | No | Shared secret for `POST /api/collect` (`X-Admin-Token`). Copy it from the app Secrets card. |
 | `APIFY_ENABLED` | No | Set to `1` to collect public post samples. The `apify` CLI command turns this on for that run. |
 | `APIFY_TOPICS` | No | How many current hashtags to sample. Default `3`. |
 | `APIFY_POSTS` | No | Posts per topic per actor run. Default `6`. |
