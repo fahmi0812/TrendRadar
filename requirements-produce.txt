@@ -1,0 +1,3 @@
+# Optional extras for `python -m trendradar produce`.
+# The CLI still renders with FFmpeg fallbacks when this file is not installed.
+edge-tts>=6.1.0

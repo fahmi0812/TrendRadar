@@ -88,11 +88,23 @@ The YouTube dataset currently published on Kaggle covers 2025-12-10 through the 
 python -m trendradar daily
 ```
 
+A GitHub Actions workflow in `.github/workflows/daily.yml` runs this job every day at 06:00 UTC (`workflow_dispatch` is also available), then `python -m trendradar export`. It caches `data/trendradar.sqlite` between runs so history is not wiped.
+
 The daily job collects live sources: the Douyin hot list for China, Google Trends RSS (including KR and JP), Wikimedia pageviews (`ko.wikipedia` and `ja.wikipedia`), Keenable recap pages for X (including Korea and Japan), TikTok, Instagram, Facebook, and Threads, and YouTube `mostPopular` for `youtube_countries` (now including KR and JP) when a key is present. Run it from cron, or keep the simple scheduler open:
 
 ```bash
 python -m trendradar schedule --hour 6
 ```
+
+## Produce a 9:16 short
+
+```bash
+pip install -r requirements-produce.txt   # optional edge-tts
+python -m trendradar produce --country ID --formula F04 --lang id
+python -m trendradar produce --dry-run --topic "kopi susu"
+```
+
+The command reads `public/data/opportunities.json` and `public/data/formulas.json`, writes a 15–20s shotlist, and renders a 1080x1920 MP4 with voiceover, kinetic captions, push-in motion, and stock or procedural B-roll. Optional keys: `PEXELS_API_KEY`, `PIXABAY_API_KEY`, `OPENAI_API_KEY` (plus `OPENAI_BASE_URL` / `OPENAI_MODEL`). Drop raw clips in `assets/broll/` or pass `--broll-dir`. Full notes: `docs/PRODUCE.md`.
 
 ## Dashboard
 
@@ -188,6 +200,11 @@ def collect(mode: str, start: date, end: date) -> list[Record]:
 | `APIFY_PLATFORMS` | No | Comma list. Default `tiktok,instagram,facebook,threads`. |
 | `APIFY_FORCE` | No | Set to `1` to ignore the weekly interval. |
 | `TRENDRADAR_YOUTUBE_ZIP` | No | Path to an already downloaded YouTube dataset zip. |
+| `PEXELS_API_KEY` | No | Portrait stock video for `trendradar produce`. |
+| `PIXABAY_API_KEY` | No | Second stock video source for `trendradar produce`. |
+| `OPENAI_API_KEY` | No | LLM shotlist for `trendradar produce`. Template fallback works without it. |
+| `OPENAI_BASE_URL` | No | Optional OpenAI-compatible API base URL. |
+| `OPENAI_MODEL` | No | Optional chat model for the produce shotlist. |
 
 Keenable Time Machine is not enabled, so `trendradar/adapters/keenable_timemachine.py` is a stub that collects nothing.
 

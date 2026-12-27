@@ -9,3 +9,8 @@ data/*.sqlite-shm
 data/youtube.zip
 .env
 *.log
+.cache/
+data/broll_cache/
+data/produce/
+assets/broll/**
+!assets/broll/.gitkeep

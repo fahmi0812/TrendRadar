@@ -1,3 +1,5 @@
+from datetime import datetime, timezone
+
 from trendradar.adapters.apify import (
     Budget,
     collect,
@@ -327,7 +329,7 @@ def test_find_job_run_reuses_productive_unmatched_run(monkeypatch):
     productive = {
         "id": "ok",
         "status": "SUCCEEDED",
-        "startedAt": "2026-12-25T07:00:00+00:00",
+        "startedAt": datetime.now(timezone.utc).isoformat(),
         "defaultDatasetId": "ds",
     }
     monkeypatch.setattr(apify_mod, "_recent_runs", lambda *args, **kwargs: [productive])
