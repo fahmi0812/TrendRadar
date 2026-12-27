@@ -1,4 +1,4 @@
-"""Command line: backfill, daily, schedule, serve, export, videos, bedah, formulas."""
+"""Command line: backfill, daily, schedule, serve, export, videos, bedah, formulas, produce."""
 
 from __future__ import annotations
 
@@ -52,6 +52,15 @@ def main() -> None:
     form_sub = formulas.add_subparsers(dest="formulas_cmd", required=True)
     form_sub.add_parser("validate").add_argument("file")
     form_sub.add_parser("publish").add_argument("file")
+
+    produce = sub.add_parser("produce", help="Render a 9:16 short from opportunities and formulas")
+    produce.add_argument("--country", default="ID", help="Opportunity country (default ID, fallback WW)")
+    produce.add_argument("--topic", default=None, help="Optional topic override")
+    produce.add_argument("--formula", default="F04", help="Formula id, or auto for best-fit (default F04)")
+    produce.add_argument("--lang", default="id", choices=["id", "en"], help="Narration language")
+    produce.add_argument("--broll-dir", default=None, help="Local raw video bank folder")
+    produce.add_argument("--output-dir", default=None, help="Run output folder")
+    produce.add_argument("--dry-run", action="store_true", help="Write script/shotlist JSON without rendering")
 
     args = parser.parse_args()
     if args.command == "backfill":
@@ -112,6 +121,18 @@ def main() -> None:
             print(f"ok formulas={len(payload['formulas'])} findings={len(payload['findings'])}")
         else:
             publish_formulas(args.file)
+    elif args.command == "produce":
+        from trendradar.produce.pipeline import run_produce
+
+        run_produce(
+            country=args.country,
+            topic=args.topic,
+            formula=args.formula,
+            lang=args.lang,
+            broll_dir=args.broll_dir,
+            output_dir=args.output_dir,
+            dry_run=args.dry_run,
+        )
 
 
 def _schedule(hour: int) -> None:
